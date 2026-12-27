@@ -88,10 +88,29 @@ jobs:
             gradle :app:assembleRelease --no-daemon --no-configuration-cache -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
           fi
 
-      - name: Stage Finished APK
+      - name: Stage & sign Finished APK with registered Firebase SHA-1
         run: |
           mkdir -p release-apks
-          cp app/build/outputs/apk/release/app-release.apk release-apks/Lunar-Finished.apk
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            cp app/build/outputs/apk/release/app-release.apk release-apks/Lunar-Finished.apk
+            echo "Kept custom upload keystore signature from KEYSTORE_BASE64."
+          elif [ -f debug.keystore.base64 ]; then
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+            SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+            APKSIGNER=$(command -v apksigner || find "$SDK_ROOT/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1)
+            echo "Using APKSIGNER=$APKSIGNER"
+            "$APKSIGNER" sign \
+              --ks debug.keystore \
+              --ks-pass pass:android \
+              --ks-key-alias androiddebugkey \
+              --key-pass pass:android \
+              --out release-apks/Lunar-Finished.apk \
+              app/build/outputs/apk/release/app-release.apk
+            "$APKSIGNER" verify --print-certs release-apks/Lunar-Finished.apk | grep -E "SHA-1|SHA-256" || true
+          else
+            cp app/build/outputs/apk/release/app-release.apk release-apks/Lunar-Finished.apk
+            echo "::warning::debug.keystore.base64 not found — keeping temporary keystore signature."
+          fi
           ls -lh release-apks/Lunar-Finished.apk
 
       - name: Upload Finished APK artifact
