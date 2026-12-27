@@ -24,8 +24,13 @@ import com.example.data.ai.ImageQualityOption
 import com.example.data.ai.NexisAiRepository
 import com.example.data.ai.NexisModel
 import com.example.data.ai.ResponseStyle
+import com.example.data.cloud.AdminCommandParser
+import com.example.data.cloud.AdminLog
+import com.example.data.cloud.GlobalConfig
+import com.example.data.cloud.ParsedAdminCommand
 import com.example.data.cloud.UserAccount
 import com.example.data.cloud.UserAccountRepository
+import com.example.data.cloud.isLunarAdminUser
 import com.example.data.local.ConversationEntity
 import com.example.data.local.FeedbackEntity
 import com.example.data.local.MessageEntity
@@ -87,6 +92,7 @@ enum class NexisDestination(val route: String, val label: String) {
     CONVERT("convert", "Convert"),
     SETTINGS("settings", "Settings"),
     PROFILE("profile", "Profile"),
+    ADMIN("admin", "Admin"),
 }
 
 data class ChatAttachment(
@@ -181,9 +187,29 @@ class NexisViewModel @JvmOverloads constructor(
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
 
+    private val _kickedEvents = MutableSharedFlow<String>(extraBufferCapacity = 2)
+    val kickedEvents: SharedFlow<String> = _kickedEvents.asSharedFlow()
+
+    val isAdmin: Boolean = isLunarAdminUser(Firebase.auth.currentUser)
+
+    private val _adminBusy = MutableStateFlow(false)
+    val adminBusy: StateFlow<Boolean> = _adminBusy.asStateFlow()
+
+    private val _adminCommandOutput = MutableStateFlow<String?>(null)
+    val adminCommandOutput: StateFlow<String?> = _adminCommandOutput.asStateFlow()
+
+    private val _adminUsersLoading = MutableStateFlow(isAdmin)
+    val adminUsersLoading: StateFlow<Boolean> = _adminUsersLoading.asStateFlow()
+
     val voiceState: StateFlow<VoiceUiState> = voiceController.state
     val screenShareState: StateFlow<ScreenShareState> = ScreenShareHolder.state
     val wakeWordState: StateFlow<WakeWordState> = WakeWordHolder.state
+
+    private val _gameCoachEnabled = MutableStateFlow(false)
+    val gameCoachEnabled: StateFlow<Boolean> = _gameCoachEnabled.asStateFlow()
+
+    private val _gameCoachIntervalSeconds = MutableStateFlow(8)
+    val gameCoachIntervalSeconds: StateFlow<Int> = _gameCoachIntervalSeconds.asStateFlow()
 
     val performanceProfile: DevicePerformanceProfile = DevicePerformanceProfile.detect(application)
 
@@ -268,13 +294,99 @@ class NexisViewModel @JvmOverloads constructor(
             )
     }
 
+    val globalConfig: StateFlow<GlobalConfig?> = if (currentUserId.isBlank()) {
+        MutableStateFlow(null)
+    } else {
+        accountRepository.observeGlobalConfig()
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                Log.w(TAG, "Failed observing global config", rootError)
+                emit(null)
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = null,
+            )
+    }
+
+    val adminUsers: StateFlow<List<UserAccount>> = if (!isAdmin || currentUserId.isBlank()) {
+        MutableStateFlow(emptyList())
+    } else {
+        accountRepository.observeAllUsers()
+            .map { list ->
+                _adminUsersLoading.value = false
+                list
+            }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                _adminUsersLoading.value = false
+                Log.w(TAG, "Failed observing users directory", rootError)
+                emit(emptyList())
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+    }
+
+    val adminLogs: StateFlow<List<AdminLog>> = if (!isAdmin || currentUserId.isBlank()) {
+        MutableStateFlow(emptyList())
+    } else {
+        accountRepository.observeAdminLogs()
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                Log.w(TAG, "Failed observing admin logs", rootError)
+                emit(emptyList())
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+    }
+
     private var activeGenerationJob: Job? = null
     private var activeCodeJob: Job? = null
+    private var gameCoachJob: Job? = null
     private var ephemeralNextId = 1L
+    private var hasHandledKickEvent = false
+    private var hasCompletedInitialSignInSync = false
 
     init {
         refreshInstalledApps()
         syncSignedInGoogleAccount()
+        observeModerationEnforcement()
+    }
+
+    private fun observeModerationEnforcement() {
+        if (isAdmin || currentUserId.isBlank()) return
+        viewModelScope.launch {
+            cloudAccountState.collect { state ->
+                val account = (state as? CloudAccountUiState.Success)?.account ?: return@collect
+                if (hasCompletedInitialSignInSync && account.isKicked && !hasHandledKickEvent) {
+                    hasHandledKickEvent = true
+                    prepareForSignOut()
+                    val reason = account.moderationReason.ifBlank {
+                        "You were kicked from Lunar by an admin. You can sign back in whenever you're ready."
+                    }
+                    _kickedEvents.emit(reason)
+                }
+            }
+        }
     }
 
     private fun syncSignedInGoogleAccount() {
@@ -296,10 +408,259 @@ class NexisViewModel @JvmOverloads constructor(
                     bio = account.bio,
                 )
             }
+            hasCompletedInitialSignInSync = true
+        }
+    }
+
+    private fun currentCloudAccount(): UserAccount? =
+        (cloudAccountState.value as? CloudAccountUiState.Success)?.account
+
+    private fun checkAiUsageAllowed(forCodeStudio: Boolean = false): Boolean {
+        if (isAdmin) return true
+        val account = currentCloudAccount()
+        if (account?.isBanned == true) {
+            val msg = "Your account has been banned from Lunar."
+            if (forCodeStudio) _codeError.value = msg else _generationState.value = GenerationUiState.Error(msg)
+            viewModelScope.launch { _snackbarEvents.emit(msg) }
+            return false
+        }
+        if (account?.isKicked == true) {
+            val msg = "Your session was kicked by an admin. Please sign back in."
+            if (forCodeStudio) _codeError.value = msg else _generationState.value = GenerationUiState.Error(msg)
+            viewModelScope.launch { _snackbarEvents.emit(msg) }
+            return false
+        }
+        val config = globalConfig.value
+        val tier = account?.effectiveUsageTier(config) ?: (config?.defaultUsageTier ?: "unlimited")
+        if (tier == "limited") {
+            val limit = account?.effectiveDailyLimit(config) ?: (config?.defaultDailyLimit ?: 15L)
+            val used = account?.usedTodayCount() ?: 0L
+            if (used >= limit) {
+                val msg = "Daily limit reached ($used / $limit). Ask the Lunar admin for more usage or wait until tomorrow."
+                if (forCodeStudio) _codeError.value = msg else _generationState.value = GenerationUiState.Error(msg)
+                viewModelScope.launch { _snackbarEvents.emit(msg) }
+                return false
+            }
+        }
+        return true
+    }
+
+    private suspend fun recordCloudTurnUsage() {
+        if (currentUserId.isBlank() || isAdmin) return
+        accountRepository.recordDailyTurnUsage(currentCloudAccount())
+    }
+
+    // --- Admin Actions & Slash Commands ---
+
+    fun clearAdminCommandOutput() {
+        _adminCommandOutput.value = null
+    }
+
+    fun executeAdminCommand(rawInput: String) {
+        if (!isAdmin) return
+        when (val parsed = AdminCommandParser.parse(rawInput)) {
+            ParsedAdminCommand.Help -> {
+                _adminCommandOutput.value = AdminCommandParser.helpText
+            }
+            is ParsedAdminCommand.Invalid -> {
+                _adminCommandOutput.value = "Error: ${parsed.message}"
+            }
+            is ParsedAdminCommand.GiveAll -> {
+                if (parsed.tier == "unlimited") giveAllUnlimited(updateCommandOutput = true)
+                else giveAllLimited(parsed.dailyLimit, updateCommandOutput = true)
+            }
+            is ParsedAdminCommand.ResetUsage -> {
+                if (parsed.target.equals("all", ignoreCase = true)) {
+                    resetAllUsage(updateCommandOutput = true)
+                } else {
+                    val user = AdminCommandParser.findUser(adminUsers.value, parsed.target)
+                    if (user == null) {
+                        _adminCommandOutput.value = "User '${parsed.target}' not found."
+                    } else {
+                        resetUserUsage(user, updateCommandOutput = true)
+                    }
+                }
+            }
+            is ParsedAdminCommand.Ban -> {
+                val user = AdminCommandParser.findUser(adminUsers.value, parsed.target)
+                if (user == null) {
+                    _adminCommandOutput.value = "User '${parsed.target}' not found."
+                } else {
+                    banUser(user, parsed.reason, updateCommandOutput = true)
+                }
+            }
+            is ParsedAdminCommand.Unban -> {
+                val user = AdminCommandParser.findUser(adminUsers.value, parsed.target)
+                if (user == null) {
+                    _adminCommandOutput.value = "User '${parsed.target}' not found."
+                } else {
+                    unbanUser(user, updateCommandOutput = true)
+                }
+            }
+            is ParsedAdminCommand.Kick -> {
+                val user = AdminCommandParser.findUser(adminUsers.value, parsed.target)
+                if (user == null) {
+                    _adminCommandOutput.value = "User '${parsed.target}' not found."
+                } else {
+                    kickUser(user, parsed.reason, updateCommandOutput = true)
+                }
+            }
+            is ParsedAdminCommand.SetLimited -> {
+                val user = AdminCommandParser.findUser(adminUsers.value, parsed.target)
+                if (user == null) {
+                    _adminCommandOutput.value = "User '${parsed.target}' not found."
+                } else {
+                    setUserLimited(user, parsed.dailyLimit, updateCommandOutput = true)
+                }
+            }
+            is ParsedAdminCommand.SetUnlimited -> {
+                val user = AdminCommandParser.findUser(adminUsers.value, parsed.target)
+                if (user == null) {
+                    _adminCommandOutput.value = "User '${parsed.target}' not found."
+                } else {
+                    setUserUnlimited(user, updateCommandOutput = true)
+                }
+            }
+        }
+    }
+
+    fun banUser(user: UserAccount, reason: String, updateCommandOutput: Boolean = false) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val result = accountRepository.setAccountStatus(user, "banned", reason)
+            _adminBusy.value = false
+            val msg = result.fold(
+                onSuccess = { "Banned ${user.email.ifBlank { user.displayName }}." },
+                onFailure = { "Could not ban user: ${it.message ?: "error"}" },
+            )
+            if (updateCommandOutput) _adminCommandOutput.value = msg
+            _snackbarEvents.emit(msg)
+        }
+    }
+
+    fun unbanUser(user: UserAccount, updateCommandOutput: Boolean = false) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val result = accountRepository.setAccountStatus(user, "active", "")
+            _adminBusy.value = false
+            val msg = result.fold(
+                onSuccess = { "Unbanned ${user.email.ifBlank { user.displayName }}." },
+                onFailure = { "Could not unban user: ${it.message ?: "error"}" },
+            )
+            if (updateCommandOutput) _adminCommandOutput.value = msg
+            _snackbarEvents.emit(msg)
+        }
+    }
+
+    fun kickUser(user: UserAccount, reason: String, updateCommandOutput: Boolean = false) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val result = accountRepository.setAccountStatus(user, "kicked", reason)
+            _adminBusy.value = false
+            val msg = result.fold(
+                onSuccess = { "Kicked ${user.email.ifBlank { user.displayName }} from Lunar." },
+                onFailure = { "Could not kick user: ${it.message ?: "error"}" },
+            )
+            if (updateCommandOutput) _adminCommandOutput.value = msg
+            _snackbarEvents.emit(msg)
+        }
+    }
+
+    fun setUserLimited(user: UserAccount, dailyLimit: Long, updateCommandOutput: Boolean = false) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val result = accountRepository.setUserUsageTier(user, "limited", dailyLimit)
+            _adminBusy.value = false
+            val msg = result.fold(
+                onSuccess = { "Set ${user.email.ifBlank { user.displayName }} to Limited ($dailyLimit/day)." },
+                onFailure = { "Could not update limit: ${it.message ?: "error"}" },
+            )
+            if (updateCommandOutput) _adminCommandOutput.value = msg
+            _snackbarEvents.emit(msg)
+        }
+    }
+
+    fun setUserUnlimited(user: UserAccount, updateCommandOutput: Boolean = false) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val result = accountRepository.setUserUsageTier(user, "unlimited")
+            _adminBusy.value = false
+            val msg = result.fold(
+                onSuccess = { "Granted Unlimited usage to ${user.email.ifBlank { user.displayName }}." },
+                onFailure = { "Could not grant unlimited: ${it.message ?: "error"}" },
+            )
+            if (updateCommandOutput) _adminCommandOutput.value = msg
+            _snackbarEvents.emit(msg)
+        }
+    }
+
+    fun resetUserUsage(user: UserAccount, updateCommandOutput: Boolean = false) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val result = accountRepository.resetUserUsage(user)
+            _adminBusy.value = false
+            val msg = result.fold(
+                onSuccess = { "Reset today's usage for ${user.email.ifBlank { user.displayName }}." },
+                onFailure = { "Could not reset usage: ${it.message ?: "error"}" },
+            )
+            if (updateCommandOutput) _adminCommandOutput.value = msg
+            _snackbarEvents.emit(msg)
+        }
+    }
+
+    fun giveAllUnlimited(updateCommandOutput: Boolean = false) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val result = accountRepository.giveAllUsageTier("unlimited")
+            _adminBusy.value = false
+            val msg = result.fold(
+                onSuccess = { count -> "Granted Unlimited usage to all $count user(s) + new sign-ups." },
+                onFailure = { "Could not update all users: ${it.message ?: "error"}" },
+            )
+            if (updateCommandOutput) _adminCommandOutput.value = msg
+            _snackbarEvents.emit(msg)
+        }
+    }
+
+    fun giveAllLimited(dailyLimit: Long, updateCommandOutput: Boolean = false) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val result = accountRepository.giveAllUsageTier("limited", dailyLimit)
+            _adminBusy.value = false
+            val msg = result.fold(
+                onSuccess = { count -> "Set Limited ($dailyLimit/day) for all $count user(s) + new sign-ups." },
+                onFailure = { "Could not update all users: ${it.message ?: "error"}" },
+            )
+            if (updateCommandOutput) _adminCommandOutput.value = msg
+            _snackbarEvents.emit(msg)
+        }
+    }
+
+    fun resetAllUsage(updateCommandOutput: Boolean = false) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val result = accountRepository.resetAllUsageToday()
+            _adminBusy.value = false
+            val msg = result.fold(
+                onSuccess = { count -> "Reset today's usage counter for all $count user(s)." },
+                onFailure = { "Could not reset usage: ${it.message ?: "error"}" },
+            )
+            if (updateCommandOutput) _adminCommandOutput.value = msg
+            _snackbarEvents.emit(msg)
         }
     }
 
     fun prepareForSignOut() {
+        stopGameCoach(silent = true)
         activeGenerationJob?.cancel()
         activeGenerationJob = null
         activeCodeJob?.cancel()
@@ -348,8 +709,75 @@ class NexisViewModel @JvmOverloads constructor(
     }
 
     fun stopScreenShare() {
+        stopGameCoach(silent = true)
         ScreenCaptureService.stop(getApplication())
         viewModelScope.launch { _snackbarEvents.emit("Screen sharing stopped") }
+    }
+
+    fun toggleGameCoach() {
+        if (_gameCoachEnabled.value) {
+            stopGameCoach(silent = false)
+            return
+        }
+        if (!ScreenShareHolder.state.value.isSharing) {
+            viewModelScope.launch {
+                _snackbarEvents.emit("Start Screen Sharing first so Lunar can coach your game.")
+            }
+            return
+        }
+        if (!checkAiUsageAllowed()) return
+        _gameCoachEnabled.value = true
+        viewModelScope.launch {
+            _snackbarEvents.emit("Live Game Coach ON — speaking tips every ${_gameCoachIntervalSeconds.value}s")
+        }
+        gameCoachJob?.cancel()
+        gameCoachJob = viewModelScope.launch {
+            while (_gameCoachEnabled.value && ScreenShareHolder.state.value.isSharing) {
+                val busy = activeGenerationJob?.isActive == true ||
+                    voiceController.state.value.phase == VoicePhase.SPEAKING ||
+                    voiceController.state.value.phase == VoicePhase.LISTENING
+                val frame = ScreenShareHolder.state.value.latestFrame
+                if (!busy && frame != null) {
+                    if (!checkAiUsageAllowed()) {
+                        stopGameCoach(silent = true)
+                        break
+                    }
+                    executeAiTurn(
+                        promptText = "You are Lunar's live game coach watching the player's shared screen. Give ONE short, actionable callout (max 2 sentences) with the best next move, obstacle warning, puzzle clue, or strategy tip based strictly on what is visible on screen. Keep it energetic and concise so it sounds great spoken out loud.",
+                        imageUri = null,
+                        directBitmap = frame,
+                        isVoice = true,
+                        speakWhenDone = true,
+                    )
+                    // Wait for turn to finish before counting the next coaching interval
+                    kotlinx.coroutines.delay(500L)
+                    while (activeGenerationJob?.isActive == true ||
+                        voiceController.state.value.phase == VoicePhase.SPEAKING
+                    ) {
+                        if (!_gameCoachEnabled.value || !ScreenShareHolder.state.value.isSharing) break
+                        kotlinx.coroutines.delay(400L)
+                    }
+                }
+                kotlinx.coroutines.delay(_gameCoachIntervalSeconds.value * 1000L)
+            }
+            if (_gameCoachEnabled.value) {
+                _gameCoachEnabled.value = false
+            }
+        }
+    }
+
+    fun setGameCoachInterval(seconds: Int) {
+        _gameCoachIntervalSeconds.value = seconds.coerceIn(5, 30)
+    }
+
+    private fun stopGameCoach(silent: Boolean) {
+        val wasEnabled = _gameCoachEnabled.value
+        _gameCoachEnabled.value = false
+        gameCoachJob?.cancel()
+        gameCoachJob = null
+        if (!silent && wasEnabled) {
+            viewModelScope.launch { _snackbarEvents.emit("Live Game Coach paused") }
+        }
     }
 
     fun startWakeWord() {
@@ -408,17 +836,23 @@ class NexisViewModel @JvmOverloads constructor(
     }
 
     fun analyzeCurrentScreen() {
+        if (!checkAiUsageAllowed()) return
         val frame = ScreenShareHolder.state.value.latestFrame
         if (frame == null) {
             viewModelScope.launch { _snackbarEvents.emit("Waiting for a screen frame — try again in a second.") }
             return
         }
+        val prompt = if (_gameCoachEnabled.value) {
+            "You are Lunar's live game coach. Look at what's on screen right now and give ONE short, actionable tip or next move (max 2 sentences)."
+        } else {
+            "Describe what is currently on my screen and help me with what I'm looking at."
+        }
         executeAiTurn(
-            promptText = "Describe what is currently on my screen and help me with what I'm looking at.",
+            promptText = prompt,
             imageUri = null,
             directBitmap = frame,
             isVoice = true,
-            speakWhenDone = settings.value.autoSpeakVoiceReplies,
+            speakWhenDone = settings.value.autoSpeakVoiceReplies || _gameCoachEnabled.value,
         )
     }
 
@@ -466,6 +900,7 @@ class NexisViewModel @JvmOverloads constructor(
 
     fun runCodeStudio(language: String, mode: String, code: String, prompt: String) {
         if (activeCodeJob?.isActive == true) return
+        if (!checkAiUsageAllowed(forCodeStudio = true)) return
         _isCodeRunning.value = true
         _codeError.value = null
         _codeOutput.value = ""
@@ -480,6 +915,7 @@ class NexisViewModel @JvmOverloads constructor(
                     onPartialText = { partial -> _codeOutput.value = partial },
                 )
                 repository.recordAiUsage(settings.value.selectedModel, isVoice = false)
+                recordCloudTurnUsage()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -714,6 +1150,7 @@ class NexisViewModel @JvmOverloads constructor(
         val media = if (overridePrompt == null) _attachedMedia.value else null
         if (rawPrompt.isEmpty() && media == null) return
         if (activeGenerationJob?.isActive == true) return
+        if (!checkAiUsageAllowed()) return
 
         val defaultMsg = when (media?.type) {
             "video" -> "Analyze this video for me"
@@ -770,6 +1207,7 @@ class NexisViewModel @JvmOverloads constructor(
         val cleanPrompt = prompt.trim()
         if (cleanPrompt.isEmpty() && sourceImageUri.isNullOrBlank()) return
         if (activeGenerationJob?.isActive == true) return
+        if (!checkAiUsageAllowed()) return
 
         val currentSettings = settings.value
         val saveHistory = currentSettings.saveChatHistory
@@ -853,6 +1291,7 @@ class NexisViewModel @JvmOverloads constructor(
                         )
                     }
                 }
+                recordCloudTurnUsage()
                 _generationState.value = GenerationUiState.Idle
             } catch (e: CancellationException) {
                 _generationState.value = GenerationUiState.Idle
@@ -996,6 +1435,7 @@ class NexisViewModel @JvmOverloads constructor(
         val trimmed = prompt.trim()
         if (trimmed.isEmpty()) return
         if (activeGenerationJob?.isActive == true) return
+        if (!checkAiUsageAllowed()) return
 
         // Instant local device command path in Voice Mode too!
         val localCommand = actionExecutor.parseLocalCommand(trimmed)
@@ -1288,6 +1728,7 @@ class NexisViewModel @JvmOverloads constructor(
                 }
 
                 repository.recordAiUsage(result.usedModel, isVoice = isVoice)
+                recordCloudTurnUsage()
                 _generationState.value = GenerationUiState.Idle
 
                 if (isVoice) {
@@ -1321,6 +1762,7 @@ class NexisViewModel @JvmOverloads constructor(
 
     override fun onCleared() {
         super.onCleared()
+        stopGameCoach(silent = true)
         activeGenerationJob?.cancel()
         activeCodeJob?.cancel()
         voiceNoteRecorder.release()

@@ -14,6 +14,13 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    // Verified owner admin check — zero extra DB reads, immune to unverified email spoofing
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'uwainporter341@gmail.com';
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -39,30 +46,134 @@ service cloud.firestore {
              data.email.size() <= 120 &&
              (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
              (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('accountStatus' in data) || (data.accountStatus in ['active', 'kicked', 'banned'])) &&
+             (!('usageTier' in data) || (data.usageTier in ['unlimited', 'limited'])) &&
+             (!('dailyLimit' in data) || (data.dailyLimit is int && data.dailyLimit >= 1 && data.dailyLimit <= 10000)) &&
+             (!('usageCountToday' in data) || (data.usageCountToday is int && data.usageCountToday >= 0 && data.usageCountToday <= 100000)) &&
+             (!('usageResetDate' in data) || (data.usageResetDate is string && data.usageResetDate.size() <= 16)) &&
+             (!('moderationReason' in data) || (data.moderationReason is string && data.moderationReason.size() <= 240)) &&
+             (!('moderatedAt' in data) || (data.moderatedAt is timestamp && data.moderatedAt <= request.time)) &&
+             (!('sessionVersion' in data) || (data.sessionVersion is int && data.sessionVersion >= 0 && data.sessionVersion <= 1000000)) &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
              data.updatedAt is timestamp &&
              data.updatedAt <= request.time;
     }
 
-    match /users/{userId} {
-      allow get: if isOwner(userId) && isValidId(userId);
-      allow list: if false;
+    function isValidOwnerUsageIncrement() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['usageCountToday', 'usageResetDate', 'updatedAt']) &&
+             incoming().usageCountToday is int &&
+             incoming().usageCountToday >= 1 &&
+             incoming().usageResetDate is string &&
+             incoming().usageResetDate.size() == 10 &&
+             (
+               // Either rolling over to a new day (reset to 1)
+               (!('usageResetDate' in existing()) || incoming().usageResetDate != existing().usageResetDate)
+                 ? incoming().usageCountToday == 1
+                 // Or monotonically incrementing on the same day
+                 : (incoming().usageCountToday == (existing().usageCountToday + 1))
+             );
+    }
 
+    function isValidOwnerRejoinAfterKick() {
+      return 'accountStatus' in existing() &&
+             existing().accountStatus == 'kicked' &&
+             incoming().accountStatus == 'active' &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['accountStatus', 'updatedAt']);
+    }
+
+    function isValidGlobalConfig(data) {
+      return data.keys().hasAll(['defaultUsageTier', 'defaultDailyLimit', 'updatedBy', 'updatedAt']) &&
+             data.keys().hasOnly(['defaultUsageTier', 'defaultDailyLimit', 'updatedBy', 'updatedAt']) &&
+             data.defaultUsageTier in ['unlimited', 'limited'] &&
+             data.defaultDailyLimit is int &&
+             data.defaultDailyLimit >= 1 &&
+             data.defaultDailyLimit <= 10000 &&
+             data.updatedBy is string &&
+             data.updatedBy.size() <= 120 &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidAdminLog(data) {
+      return data.keys().hasAll(['action', 'target', 'detail', 'adminEmail', 'createdAt']) &&
+             data.keys().hasOnly(['action', 'target', 'detail', 'adminEmail', 'createdAt']) &&
+             data.action is string &&
+             data.action.size() >= 1 &&
+             data.action.size() <= 60 &&
+             data.target is string &&
+             data.target.size() >= 1 &&
+             data.target.size() <= 160 &&
+             data.detail is string &&
+             data.detail.size() <= 240 &&
+             data.adminEmail is string &&
+             data.adminEmail == request.auth.token.email &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if isAdmin();
+
+      // Users can create only their own profile fields (cannot self-grant tier or bypass status)
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
                        incoming().keys().hasAll(['userId', 'displayName', 'handle', 'email', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'displayName', 'handle', 'email', 'bio', 'photoUrl', 'createdAt', 'updatedAt']) &&
                        isValidUserAccount(incoming(), userId);
 
-      allow update: if isOwner(userId) &&
+      // Action-based update rules:
+      allow update: if isSignedIn() &&
                        isValidId(userId) &&
                        isValidUserAccount(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'email', 'bio', 'photoUrl', 'updatedAt']);
+                       (
+                         // Admin moderation & usage control
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'accountStatus',
+                            'usageTier',
+                            'dailyLimit',
+                            'usageCountToday',
+                            'usageResetDate',
+                            'moderationReason',
+                            'moderatedAt',
+                            'sessionVersion',
+                            'updatedAt'
+                          ])) ||
+                         // Owner profile edits
+                         (isOwner(userId) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName',
+                            'handle',
+                            'email',
+                            'bio',
+                            'photoUrl',
+                            'updatedAt'
+                          ])) ||
+                         // Owner daily usage counter tick (cannot decrease or reset same day)
+                         (isOwner(userId) && isValidOwnerUsageIncrement()) ||
+                         // Owner can rejoin after a temporary kick (NEVER after a ban)
+                         (isOwner(userId) && isValidOwnerRejoinAfterKick())
+                       );
 
-      allow delete: if isOwner(userId) && isValidId(userId);
+      allow delete: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+    }
+
+    match /system/{configId} {
+      allow get: if isSignedIn() && configId == 'config';
+      allow list: if false;
+      allow create, update: if isAdmin() && configId == 'config' && isValidGlobalConfig(incoming());
+      allow delete: if false;
+    }
+
+    match /admin_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidAdminLog(incoming());
+      allow update, delete: if false;
     }
   }
 }

@@ -97,6 +97,8 @@ import com.example.data.diagnostics.LocalDevicePerformance
 import com.example.data.diagnostics.PerformanceTier
 import com.example.data.preferences.LunarVisualState
 import com.example.ui.components.NexisBrandMark
+import com.example.ui.screens.AdminConsoleScreen
+import com.example.ui.screens.BannedAccountScreen
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.CodeStudioScreen
 import com.example.ui.screens.LunarAuthScreen
@@ -202,12 +204,20 @@ private fun AuthenticatedNexisApp(
     val voiceState by viewModel.voiceState.collectAsStateWithLifecycle()
     val screenShareState by viewModel.screenShareState.collectAsStateWithLifecycle()
     val wakeWordState by viewModel.wakeWordState.collectAsStateWithLifecycle()
+    val gameCoachEnabled by viewModel.gameCoachEnabled.collectAsStateWithLifecycle()
+    val gameCoachIntervalSeconds by viewModel.gameCoachIntervalSeconds.collectAsStateWithLifecycle()
     val healthReport by viewModel.healthReport.collectAsStateWithLifecycle()
     val isFlashlightOn by viewModel.isFlashlightOn.collectAsStateWithLifecycle()
     val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
     val lastActionResult by viewModel.lastActionResult.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val cloudAccountState by viewModel.cloudAccountState.collectAsStateWithLifecycle()
+    val globalConfig by viewModel.globalConfig.collectAsStateWithLifecycle()
+    val adminUsers by viewModel.adminUsers.collectAsStateWithLifecycle()
+    val adminUsersLoading by viewModel.adminUsersLoading.collectAsStateWithLifecycle()
+    val adminLogs by viewModel.adminLogs.collectAsStateWithLifecycle()
+    val adminBusy by viewModel.adminBusy.collectAsStateWithLifecycle()
+    val adminCommandOutput by viewModel.adminCommandOutput.collectAsStateWithLifecycle()
     val feedbackEntries by viewModel.feedbackEntries.collectAsStateWithLifecycle()
     val exportSummary by viewModel.exportSummary.collectAsStateWithLifecycle()
     val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
@@ -220,9 +230,36 @@ private fun AuthenticatedNexisApp(
     var isHalfWindow by remember { mutableStateOf(false) }
     var showDesktopExitDialog by remember { mutableStateOf(false) }
 
+    val syncedAccount = (cloudAccountState as? com.example.ui.viewmodel.CloudAccountUiState.Success)?.account
+    val effectiveTier = syncedAccount?.effectiveUsageTier(globalConfig) ?: (globalConfig?.defaultUsageTier ?: "unlimited")
+    val effectiveLimit = syncedAccount?.effectiveDailyLimit(globalConfig) ?: (globalConfig?.defaultDailyLimit ?: 15L)
+    val usedToday = syncedAccount?.usedTodayCount() ?: 0L
+    val memberBadgeText = when {
+        viewModel.isAdmin -> "Lunar Owner · Admin"
+        effectiveTier == "limited" -> "Lunar Member · $usedToday / $effectiveLimit today"
+        else -> "Lunar Member · Unlimited"
+    }
+    val usageSummaryText = when {
+        viewModel.isAdmin -> "Owner access · Unlimited turns (∞)"
+        effectiveTier == "limited" -> "$usedToday / $effectiveLimit daily AI turns used"
+        else -> "No app-side daily cap · ∞ turns"
+    }
+    val usageTileValue = if (!viewModel.isAdmin && effectiveTier == "limited") "$usedToday/$effectiveLimit" else "∞"
+
     LaunchedEffect(Unit) {
         viewModel.snackbarEvents.collect { message ->
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.kickedEvents.collect { reason ->
+            snackbarHostState.showSnackbar(reason)
+            signOutGoogle(
+                credentialManager = credentialManager,
+                scope = scope,
+                onBeforeSignOut = { viewModel.prepareForSignOut() },
+            )
         }
     }
 
@@ -233,9 +270,31 @@ private fun AuthenticatedNexisApp(
         }
     }
 
-    // Handle system Back on secondary tabs to return gracefully to Chat
+    // Gate banned non-admin users behind a clear full-screen notice
+    if (!viewModel.isAdmin && syncedAccount?.isBanned == true) {
+        NexisTheme {
+            BannedAccountScreen(
+                reason = syncedAccount.moderationReason,
+                email = signedInEmail ?: syncedAccount.email,
+                onSignOut = {
+                    signOutGoogle(
+                        credentialManager = credentialManager,
+                        scope = scope,
+                        onBeforeSignOut = { viewModel.prepareForSignOut() },
+                    )
+                },
+            )
+        }
+        return
+    }
+
+    // Handle system Back on secondary tabs to return gracefully
     BackHandler(enabled = destination != NexisDestination.CHAT) {
-        viewModel.navigateTo(NexisDestination.CHAT)
+        if (destination == NexisDestination.ADMIN) {
+            viewModel.navigateTo(NexisDestination.PROFILE)
+        } else {
+            viewModel.navigateTo(NexisDestination.CHAT)
+        }
     }
 
     val effectivePerf = remember(settings.autoOptimizeLowEnd, viewModel.performanceProfile) {
@@ -501,6 +560,8 @@ private fun AuthenticatedNexisApp(
                                 voiceState = voiceState,
                                 screenShareState = screenShareState,
                                 wakeWordState = wakeWordState,
+                                gameCoachEnabled = gameCoachEnabled,
+                                gameCoachIntervalSeconds = gameCoachIntervalSeconds,
                                 isFlashlightOn = isFlashlightOn,
                                 installedApps = installedApps,
                                 onToggleMic = viewModel::toggleVoiceListening,
@@ -510,6 +571,8 @@ private fun AuthenticatedNexisApp(
                                 onToggleAutoSpeak = viewModel::setAutoSpeak,
                                 onStartScreenShare = viewModel::startScreenShare,
                                 onStopScreenShare = viewModel::stopScreenShare,
+                                onToggleGameCoach = viewModel::toggleGameCoach,
+                                onSetGameCoachInterval = viewModel::setGameCoachInterval,
                                 onStartWakeWord = viewModel::startWakeWord,
                                 onStopWakeWord = viewModel::stopWakeWord,
                                 onAnalyzeScreen = viewModel::analyzeCurrentScreen,
@@ -542,10 +605,15 @@ private fun AuthenticatedNexisApp(
                                 cloudAccountState = cloudAccountState,
                                 signedInEmail = signedInEmail,
                                 googlePhotoUrl = googlePhotoUrl,
+                                isAdmin = viewModel.isAdmin,
+                                memberBadgeText = memberBadgeText,
+                                usageSummaryText = usageSummaryText,
+                                usageTileValue = usageTileValue,
                                 feedbackEntries = feedbackEntries,
                                 exportSummary = exportSummary,
                                 isExporting = isExporting,
                                 onUpdateProfile = viewModel::updateProfile,
+                                onOpenAdminConsole = { viewModel.navigateTo(NexisDestination.ADMIN) },
                                 onSignOut = {
                                     signOutGoogle(
                                         credentialManager = credentialManager,
@@ -565,6 +633,35 @@ private fun AuthenticatedNexisApp(
                                 onClearExportPreview = viewModel::clearExportPreview,
                                 onNotify = viewModel::notifyMessage,
                             )
+
+                            NexisDestination.ADMIN -> {
+                                if (viewModel.isAdmin) {
+                                    AdminConsoleScreen(
+                                        users = adminUsers,
+                                        globalConfig = globalConfig,
+                                        adminLogs = adminLogs,
+                                        isLoadingUsers = adminUsersLoading,
+                                        isBusy = adminBusy,
+                                        commandOutput = adminCommandOutput,
+                                        onBack = { viewModel.navigateTo(NexisDestination.PROFILE) },
+                                        onRunCommand = viewModel::executeAdminCommand,
+                                        onBanUser = { user, reason -> viewModel.banUser(user, reason) },
+                                        onUnbanUser = { user -> viewModel.unbanUser(user) },
+                                        onKickUser = { user, reason -> viewModel.kickUser(user, reason) },
+                                        onSetUserLimited = { user, limit -> viewModel.setUserLimited(user, limit) },
+                                        onSetUserUnlimited = { user -> viewModel.setUserUnlimited(user) },
+                                        onResetUserUsage = { user -> viewModel.resetUserUsage(user) },
+                                        onGiveAllUnlimited = { viewModel.giveAllUnlimited() },
+                                        onGiveAllLimited = { limit -> viewModel.giveAllLimited(limit) },
+                                        onResetAllUsage = { viewModel.resetAllUsage() },
+                                        onClearCommandOutput = viewModel::clearAdminCommandOutput,
+                                    )
+                                } else {
+                                    LaunchedEffect(Unit) {
+                                        viewModel.navigateTo(NexisDestination.CHAT)
+                                    }
+                                }
+                            }
 
                             NexisDestination.SETTINGS -> SettingsScreen(
                                 settings = settings,

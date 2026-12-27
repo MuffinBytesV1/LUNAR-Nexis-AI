@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccessibilityNew
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.CloudDone
@@ -148,10 +149,15 @@ fun ProfileScreen(
     cloudAccountState: CloudAccountUiState = CloudAccountUiState.Success(null),
     signedInEmail: String? = null,
     googlePhotoUrl: String? = null,
+    isAdmin: Boolean = false,
+    memberBadgeText: String = "Lunar Member · Unlimited",
+    usageSummaryText: String = "No app-side daily cap · ∞ turns",
+    usageTileValue: String = "∞",
     feedbackEntries: List<FeedbackEntity>,
     exportSummary: ExportSummary?,
     isExporting: Boolean,
     onUpdateProfile: (name: String, handle: String, email: String, bio: String) -> Unit,
+    onOpenAdminConsole: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onToggleSafeGuardrails: (Boolean) -> Unit,
     onToggleSaveHistory: (Boolean) -> Unit,
@@ -321,7 +327,7 @@ fun ProfileScreen(
                                     modifier = Modifier.size(13.dp),
                                 )
                                 Text(
-                                    text = "Lunar Member · Free Plan",
+                                    text = memberBadgeText,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = NexisOrangeBright,
                                 )
@@ -364,7 +370,7 @@ fun ProfileScreen(
                         )
                         StatTile(
                             label = "Usage",
-                            value = "∞",
+                            value = usageTileValue,
                             icon = Icons.Filled.Toll,
                             modifier = Modifier.weight(1f),
                         )
@@ -443,8 +449,8 @@ fun ProfileScreen(
                     SectionHairline()
                     ProfileActionRow(
                         icon = Icons.Filled.Toll,
-                        title = "Unlimited Access",
-                        subtitle = "No app-side daily cap · ∞ turns",
+                        title = if (usageTileValue == "∞") "Unlimited Access" else "Daily Usage Limit",
+                        subtitle = usageSummaryText,
                         onClick = { showCreditsSheet = true },
                         testTag = "support_my_credits",
                     )
@@ -486,6 +492,20 @@ fun ProfileScreen(
                         onClick = { showSignOutConfirm = true },
                         testTag = "sign_out_button",
                     )
+                }
+            }
+
+            if (isAdmin) {
+                item {
+                    ProfileSectionCard(title = "Owner Admin") {
+                        ProfileActionRow(
+                            icon = Icons.Filled.AdminPanelSettings,
+                            title = "Admin Console",
+                            subtitle = "Ban, kick, usage limits, Give All & slash commands",
+                            onClick = onOpenAdminConsole,
+                            testTag = "open_admin_console_button",
+                        )
+                    }
                 }
             }
 
@@ -747,7 +767,7 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "∞ Unlimited",
+                            text = if (usageTileValue == "∞") "∞ Unlimited" else usageTileValue,
                             style = MaterialTheme.typography.displaySmall.copy(
                                 fontFamily = NexisSerifFontFamily,
                             ),

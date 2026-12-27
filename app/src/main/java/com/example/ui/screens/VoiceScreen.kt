@@ -43,12 +43,16 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.ScreenShare
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.StopScreenShare
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.VolumeOff
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +61,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -112,6 +117,8 @@ fun VoiceScreen(
     voiceState: VoiceUiState,
     screenShareState: ScreenShareState,
     wakeWordState: WakeWordState,
+    gameCoachEnabled: Boolean = false,
+    gameCoachIntervalSeconds: Int = 8,
     isFlashlightOn: Boolean,
     installedApps: List<InstalledAppInfo>,
     onToggleMic: () -> Unit,
@@ -121,6 +128,8 @@ fun VoiceScreen(
     onToggleAutoSpeak: (Boolean) -> Unit,
     onStartScreenShare: (resultCode: Int, data: android.content.Intent) -> Unit,
     onStopScreenShare: () -> Unit,
+    onToggleGameCoach: () -> Unit = {},
+    onSetGameCoachInterval: (Int) -> Unit = {},
     onStartWakeWord: () -> Unit,
     onStopWakeWord: () -> Unit,
     onAnalyzeScreen: () -> Unit,
@@ -427,67 +436,157 @@ fun VoiceScreen(
                         .padding(top = 10.dp)
                         .testTag("screen_share_preview_card"),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        val frame = screenShareState.latestFrame
-                        if (frame != null) {
-                            Image(
-                                bitmap = frame.asImageBitmap(),
-                                contentDescription = "Live shared screen preview",
-                                contentScale = ContentScale.Crop,
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            val frame = screenShareState.latestFrame
+                            if (frame != null) {
+                                Image(
+                                    bitmap = frame.asImageBitmap(),
+                                    contentDescription = "Live shared screen preview",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .width(42.dp)
+                                        .height(62.dp)
+                                        .clip(RoundedCornerShape(10.dp)),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .width(42.dp)
+                                        .height(62.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(NexisSurfaceElevated),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ScreenShare,
+                                        contentDescription = null,
+                                        tint = NexisOrangeBright,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Screen Sharing Active",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = NexisTextPrimary,
+                                )
+                                Text(
+                                    text = "Speak, tap Analyze, or turn on Live Game Coach.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NexisTextSecondary,
+                                    maxLines = 2,
+                                )
+                            }
+                            Surface(
+                                onClick = onAnalyzeScreen,
+                                shape = RoundedCornerShape(50),
+                                color = NexisOrangeContainer,
+                                border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.55f)),
                                 modifier = Modifier
-                                    .width(42.dp)
-                                    .height(62.dp)
-                                    .clip(RoundedCornerShape(10.dp)),
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .width(42.dp)
-                                    .height(62.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(NexisSurfaceElevated),
-                                contentAlignment = Alignment.Center,
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("analyze_screen_button"),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ScreenShare,
-                                    contentDescription = null,
-                                    tint = NexisOrangeBright,
-                                    modifier = Modifier.size(20.dp),
+                                Text(
+                                    text = "Analyze",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = NexisOrangeCore,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 )
                             }
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Screen Sharing Active",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = NexisTextPrimary,
-                            )
-                            Text(
-                                text = "Speak or tap Analyze to ask about your screen.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NexisTextSecondary,
-                                maxLines = 2,
-                            )
-                        }
-                        Surface(
-                            onClick = onAnalyzeScreen,
-                            shape = RoundedCornerShape(50),
-                            color = NexisOrangeContainer,
-                            border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.55f)),
-                            modifier = Modifier.testTag("analyze_screen_button"),
+
+                        HorizontalDivider(
+                            color = NexisOrangeBright.copy(alpha = 0.18f),
+                            thickness = 0.75.dp,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = "Analyze",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = NexisOrangeCore,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            Icon(
+                                imageVector = Icons.Filled.SportsEsports,
+                                contentDescription = null,
+                                tint = if (gameCoachEnabled) NexisOrangeBright else NexisTextSecondary,
+                                modifier = Modifier.size(20.dp),
                             )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Live Game Coach",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = NexisTextPrimary,
+                                )
+                                Text(
+                                    text = if (gameCoachEnabled) "Spoken callouts every ${gameCoachIntervalSeconds}s"
+                                    else "Watch screen & call out tips while you play",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (gameCoachEnabled) NexisOrangeBright else NexisTextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Surface(
+                                onClick = onToggleGameCoach,
+                                shape = RoundedCornerShape(50),
+                                color = if (gameCoachEnabled) NexisOrange else NexisSurfaceElevated,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (gameCoachEnabled) NexisOrangeBright else extras.borderColor,
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("game_coach_toggle_button"),
+                            ) {
+                                Text(
+                                    text = if (gameCoachEnabled) "Coach ON" else "Start Coach",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (gameCoachEnabled) NexisBlack else NexisTextPrimary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(visible = gameCoachEnabled) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Pace:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NexisTextMuted,
+                                )
+                                listOf(5, 8, 15).forEach { seconds ->
+                                    val selected = gameCoachIntervalSeconds == seconds
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { onSetGameCoachInterval(seconds) },
+                                        label = { Text("${seconds}s") },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = NexisOrangeContainer,
+                                            selectedLabelColor = NexisOrangeBright,
+                                            containerColor = NexisSurfaceElevated,
+                                            labelColor = NexisTextSecondary,
+                                        ),
+                                        modifier = Modifier.testTag("game_coach_pace_${seconds}s"),
+                                    )
+                                }
+                            }
                         }
                     }
                 }

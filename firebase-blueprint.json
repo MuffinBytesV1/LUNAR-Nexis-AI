@@ -2,7 +2,7 @@
   "entities": {
     "UserAccount": {
       "title": "UserAccount",
-      "description": "Authenticated Google/Gmail user profile synced for Lunar",
+      "description": "Authenticated Google/Gmail user profile with moderation status and usage limits",
       "type": "object",
       "properties": {
         "userId": {
@@ -29,6 +29,41 @@
           "type": "string",
           "description": "Optional Google account avatar URL (0..500 chars)"
         },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "kicked", "banned"],
+          "description": "Moderation status controlled by admin (default active)"
+        },
+        "usageTier": {
+          "type": "string",
+          "enum": ["unlimited", "limited"],
+          "description": "Per-user usage tier override controlled by admin"
+        },
+        "dailyLimit": {
+          "type": "integer",
+          "description": "Daily AI turn limit when usageTier is limited (1..10000)"
+        },
+        "usageCountToday": {
+          "type": "integer",
+          "description": "AI turns used on usageResetDate (0..100000)"
+        },
+        "usageResetDate": {
+          "type": "string",
+          "description": "UTC date string YYYY-MM-DD for daily usage counter"
+        },
+        "moderationReason": {
+          "type": "string",
+          "description": "Optional reason shown when a user is kicked or banned (0..240 chars)"
+        },
+        "moderatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of last admin moderation action via FieldValue.serverTimestamp()"
+        },
+        "sessionVersion": {
+          "type": "integer",
+          "description": "Monotonic counter incremented when kicking a user session"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -48,6 +83,72 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "GlobalConfig": {
+      "title": "GlobalConfig",
+      "description": "Global Lunar usage policy updated by Give All admin actions",
+      "type": "object",
+      "properties": {
+        "defaultUsageTier": {
+          "type": "string",
+          "enum": ["unlimited", "limited"],
+          "description": "Default usage tier applied to all users without overrides and new sign-ups"
+        },
+        "defaultDailyLimit": {
+          "type": "integer",
+          "description": "Default daily limit when defaultUsageTier is limited (1..10000)"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Email of the admin who updated the global config (0..120 chars)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "defaultUsageTier",
+        "defaultDailyLimit",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AdminLog": {
+      "title": "AdminLog",
+      "description": "Immutable audit entry for admin moderation and usage actions",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "Action name such as ban, unban, kick, limit, unlimited, give_all_unlimited"
+        },
+        "target": {
+          "type": "string",
+          "description": "Target email, uid, or 'all'"
+        },
+        "detail": {
+          "type": "string",
+          "description": "Human-readable action summary (0..240 chars)"
+        },
+        "adminEmail": {
+          "type": "string",
+          "description": "Email of the admin who performed the action (0..120 chars)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "action",
+        "target",
+        "detail",
+        "adminEmail",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -55,7 +156,19 @@
       "schema": {
         "$ref": "#/entities/UserAccount"
       },
-      "description": "Owner-isolated Google & Gmail user account profiles"
+      "description": "Owner-isolated Google & Gmail user account profiles with admin moderation controls"
+    },
+    "/system/{configId}": {
+      "schema": {
+        "$ref": "#/entities/GlobalConfig"
+      },
+      "description": "Global Lunar configuration document at /system/config"
+    },
+    "/admin_logs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/AdminLog"
+      },
+      "description": "Immutable admin audit log"
     }
   }
 }
