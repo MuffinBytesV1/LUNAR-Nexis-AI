@@ -1,4 +1,4 @@
-name: Build Lunar APKs (Test & Finished)
+name: Build Lunar Finished APK
 
 on:
   push:
@@ -8,8 +8,8 @@ permissions:
   contents: write
 
 jobs:
-  build-apks:
-    name: Build Test & Finished APKs
+  build-apk:
+    name: Build Finished APK
     runs-on: ubuntu-latest
 
     steps:
@@ -22,14 +22,20 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Install Android SDK 37 & accept licenses
+      - name: Install Android SDK 37.0 & accept licenses
         run: |
           set +o pipefail
-          SDKMANAGER=$(command -v sdkmanager || find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -name sdkmanager -type f 2>/dev/null | head -n 1)
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER" "platform-tools" "platforms;android-37" "build-tools;37.0.0" || true
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER=$(command -v sdkmanager || find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          echo "Using SDK_ROOT=$SDK_ROOT"
+          echo "Using SDKMANAGER=$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+          # Ensure compatibility if any tool looks for android-37 without .0
+          if [ -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
+            ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
           fi
+          ls -la "$SDK_ROOT/platforms"
 
       - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v6
@@ -37,22 +43,8 @@ jobs:
           gradle-version: '9.3.1'
           cache-provider: 'basic'
 
-      - name: Prepare keystores for Test & Finished builds
+      - name: Prepare release signing keystore
         run: |
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-          elif [ ! -f debug.keystore ]; then
-            keytool -genkeypair -noprompt \
-              -keystore debug.keystore \
-              -alias androiddebugkey \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -storepass android \
-              -keypass android \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
-
           if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
             printf '%s' "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '\r\n ' | base64 -d > my-upload-key.jks
             echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
@@ -73,27 +65,20 @@ jobs:
             echo "KEY_PASSWORD=lunarbuild123" >> "$GITHUB_ENV"
           fi
 
-      - name: Build Test & Finished APKs
+      - name: Build Finished APK
         run: |
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
+            ./gradlew :app:assembleRelease --no-daemon --no-configuration-cache -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
           else
-            gradle :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
+            gradle :app:assembleRelease --no-daemon --no-configuration-cache -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
           fi
 
-      - name: Stage friendly APK filenames
+      - name: Stage Finished APK
         run: |
           mkdir -p release-apks
-          cp app/build/outputs/apk/debug/app-debug.apk release-apks/Lunar-Test.apk
           cp app/build/outputs/apk/release/app-release.apk release-apks/Lunar-Finished.apk
-
-      - name: Upload Test APK artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: Lunar-Test-APK
-          path: release-apks/Lunar-Test.apk
-          archive: false
+          ls -lh release-apks/Lunar-Finished.apk
 
       - name: Upload Finished APK artifact
         uses: actions/upload-artifact@v7
@@ -109,7 +94,6 @@ jobs:
         run: |
           TAG="v1.0.${{ github.run_number }}"
           gh release create "$TAG" \
-            release-apks/Lunar-Test.apk \
             release-apks/Lunar-Finished.apk \
-            --title "Lunar $TAG (Test & Finished APKs)" \
-            --notes "Download directly onto your Android phone: Lunar-Test.apk (Test/Debug) and Lunar-Finished.apk (Finished/Release)."
+            --title "Lunar $TAG (Finished APK)" \
+            --notes "Download Lunar-Finished.apk directly onto your Android phone."
