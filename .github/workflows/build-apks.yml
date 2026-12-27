@@ -40,7 +40,7 @@ jobs:
       - name: Prepare keystores for Test & Finished builds
         run: |
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
           elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -noprompt \
               -keystore debug.keystore \
@@ -54,7 +54,7 @@ jobs:
           fi
 
           if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > my-upload-key.jks
+            printf '%s' "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '\r\n ' | base64 -d > my-upload-key.jks
             echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
             echo "STORE_PASSWORD=${{ secrets.STORE_PASSWORD }}" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> "$GITHUB_ENV"
@@ -75,7 +75,12 @@ jobs:
 
       - name: Build Test & Finished APKs
         run: |
-          gradle :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
+          else
+            gradle :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
+          fi
 
       - name: Stage friendly APK filenames
         run: |
@@ -88,12 +93,14 @@ jobs:
         with:
           name: Lunar-Test-APK
           path: release-apks/Lunar-Test.apk
+          archive: false
 
       - name: Upload Finished APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: Lunar-Finished-APK
           path: release-apks/Lunar-Finished.apk
+          archive: false
 
       - name: Publish downloadable GitHub Release
         continue-on-error: true
