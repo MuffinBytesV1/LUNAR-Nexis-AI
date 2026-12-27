@@ -3,7 +3,10 @@ package com.example.data.cloud
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
+import java.security.MessageDigest
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -108,6 +111,33 @@ fun attemptAutoSignIn(
     }
 }
 
+private fun getAppSigningSha1(context: Context): String {
+    return runCatching {
+        val pm = context.packageManager
+        val certBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = pm.getPackageInfo(
+                context.packageName,
+                PackageManager.GET_SIGNING_CERTIFICATES,
+            )
+            val signingInfo = info.signingInfo
+            val sig = if (signingInfo?.hasMultipleSigners() == true) {
+                signingInfo.apkContentsSigners.firstOrNull()
+            } else {
+                signingInfo?.signingCertificateHistory?.firstOrNull()
+            }
+            sig?.toByteArray()
+        } else {
+            @Suppress("DEPRECATION")
+            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+            @Suppress("DEPRECATION")
+            info.signatures?.firstOrNull()?.toByteArray()
+        } ?: return@runCatching "unavailable"
+
+        val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+        digest.joinToString(":") { "%02X".format(it) }
+    }.getOrElse { "unavailable" }
+}
+
 /**
  * Launches the interactive Google / Gmail account chooser using Credential Manager.
  */
@@ -145,15 +175,20 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val detail = e.message?.takeIf { it.isNotBlank() } ?: "cancelled or blocked by Google Play Services"
+            val sha1 = getAppSigningSha1(context)
+            onAuthError("Sign-in stopped: $detail\nApp SHA-1: $sha1")
         } catch (e: NoCredentialException) {
             Log.w(TAG, "No Google/Gmail account available on device: ${e.message}", e)
-            onAuthError("No Google or Gmail account found on this device. Add one in Android Settings and try again.")
+            val sha1 = getAppSigningSha1(context)
+            onAuthError("No Google or Gmail account found on this device. Add one in Android Settings and try again.\nApp SHA-1: $sha1")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Google Sign-In failed. Please try again.")
+            val sha1 = getAppSigningSha1(context)
+            val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            onAuthError("Sign-in failed (${e.javaClass.simpleName}): $detail\nApp SHA-1: $sha1")
         }
     }
 }

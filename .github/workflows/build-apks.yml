@@ -93,6 +93,7 @@ jobs:
           mkdir -p release-apks
           if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
             cp app/build/outputs/apk/release/app-release.apk release-apks/Lunar-Finished.apk
+            SIGN_SOURCE="KEYSTORE_BASE64 secret"
             echo "Kept custom upload keystore signature from KEYSTORE_BASE64."
           elif [ -f debug.keystore.base64 ]; then
             tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
@@ -106,11 +107,30 @@ jobs:
               --key-pass pass:android \
               --out release-apks/Lunar-Finished.apk \
               app/build/outputs/apk/release/app-release.apk
-            "$APKSIGNER" verify --print-certs release-apks/Lunar-Finished.apk | grep -E "SHA-1|SHA-256" || true
+            SIGN_SOURCE="debug.keystore.base64"
           else
-            cp app/build/outputs/apk/release/app-release.apk release-apks/Lunar-Finished.apk
-            echo "::warning::debug.keystore.base64 not found — keeping temporary keystore signature."
+            echo "::error::debug.keystore.base64 not found in repo and KEYSTORE_BASE64 secret is not set — refusing to publish an APK signed with a random key that breaks Google Sign-In."
+            exit 1
           fi
+          echo "SIGN_SOURCE=$SIGN_SOURCE" >> "$GITHUB_ENV"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(command -v apksigner || find "$SDK_ROOT/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1)
+          APK_SHA1=$("$APKSIGNER" verify --print-certs release-apks/Lunar-Finished.apk | grep -m1 "SHA-1 digest" | awk '{print $NF}')
+          echo "APK_SHA1=${APK_SHA1:-unknown}" >> "$GITHUB_ENV"
+          echo "Signed APK SHA-1: ${APK_SHA1:-unknown}"
+          if [ -f app/google-services.json ]; then
+            GS_STATUS="present"
+          else
+            GS_STATUS="missing"
+          fi
+          echo "GS_STATUS=$GS_STATUS" >> "$GITHUB_ENV"
+          {
+            echo "### Lunar Finished APK Verification"
+            echo "- Signing source: \`$SIGN_SOURCE\`"
+            echo "- APK SHA-1: \`${APK_SHA1:-unknown}\`"
+            echo "- Expected SHA-1: \`93418864fdef9ea0b578462bf606708c3ee24358\`"
+            echo "- \`app/google-services.json\`: \`$GS_STATUS\`"
+          } >> "$GITHUB_STEP_SUMMARY"
           ls -lh release-apks/Lunar-Finished.apk
 
       - name: Upload Finished APK artifact
@@ -129,4 +149,4 @@ jobs:
           gh release create "$TAG" \
             release-apks/Lunar-Finished.apk \
             --title "Lunar $TAG (Finished APK)" \
-            --notes "Download Lunar-Finished.apk directly onto your Android phone."
+            --notes "Download Lunar-Finished.apk directly onto your Android phone. (Signed via: $SIGN_SOURCE | SHA-1: $APK_SHA1 | Firebase config: $GS_STATUS)"
