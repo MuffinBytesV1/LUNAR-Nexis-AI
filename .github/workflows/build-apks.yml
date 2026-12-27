@@ -57,27 +57,20 @@ jobs:
             echo "::warning::app/google-services.json is missing — APK will build cleanly, and adding the GOOGLE_SERVICES_JSON GitHub secret enables live Firebase & Google Sign-In."
           fi
 
-      - name: Prepare release signing keystore
+      - name: Prepare temporary Gradle signing keystore
         run: |
-          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
-            printf '%s' "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '\r\n ' | base64 -d > my-upload-key.jks
-            echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
-            echo "STORE_PASSWORD=${{ secrets.STORE_PASSWORD }}" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> "$GITHUB_ENV"
-          else
-            keytool -genkeypair -noprompt \
-              -keystore my-upload-key.jks \
-              -alias upload \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -storepass lunarbuild123 \
-              -keypass lunarbuild123 \
-              -dname "CN=Lunar, O=MuffinBytes, C=US"
-            echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
-            echo "STORE_PASSWORD=lunarbuild123" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=lunarbuild123" >> "$GITHUB_ENV"
-          fi
+          keytool -genkeypair -noprompt \
+            -keystore my-upload-key.jks \
+            -alias upload \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass lunarbuild123 \
+            -keypass lunarbuild123 \
+            -dname "CN=Lunar, O=MuffinBytes, C=US"
+          echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=lunarbuild123" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=lunarbuild123" >> "$GITHUB_ENV"
 
       - name: Build Finished APK
         run: |
@@ -89,32 +82,52 @@ jobs:
           fi
 
       - name: Stage & sign Finished APK with registered Firebase SHA-1
+        env:
+          CI_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          CI_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          CI_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           mkdir -p release-apks
-          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
-            cp app/build/outputs/apk/release/app-release.apk release-apks/Lunar-Finished.apk
-            SIGN_SOURCE="KEYSTORE_BASE64 secret"
-            echo "Kept custom upload keystore signature from KEYSTORE_BASE64."
-          elif [ -f debug.keystore.base64 ]; then
-            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-            SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-            APKSIGNER=$(command -v apksigner || find "$SDK_ROOT/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1)
-            echo "Using APKSIGNER=$APKSIGNER"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(command -v apksigner || find "$SDK_ROOT/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1)
+          echo "Using APKSIGNER=$APKSIGNER"
+
+          if [ -n "$CI_KEYSTORE_BASE64" ]; then
+            printf '%s' "$CI_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > ci-signing.keystore
+            STORE_PASS="${CI_STORE_PASSWORD:-android}"
+            KEY_PASS="${CI_KEY_PASSWORD:-$STORE_PASS}"
+            if keytool -list -keystore ci-signing.keystore -storepass "$STORE_PASS" -alias androiddebugkey >/dev/null 2>&1; then
+              SIGN_ALIAS="androiddebugkey"
+            else
+              SIGN_ALIAS="upload"
+            fi
             "$APKSIGNER" sign \
-              --ks debug.keystore \
+              --ks ci-signing.keystore \
+              --ks-pass "pass:$STORE_PASS" \
+              --ks-key-alias "$SIGN_ALIAS" \
+              --key-pass "pass:$KEY_PASS" \
+              --out release-apks/Lunar-Finished.apk \
+              app/build/outputs/apk/release/app-release.apk
+            rm -f ci-signing.keystore
+            SIGN_SOURCE="KEYSTORE_BASE64 secret ($SIGN_ALIAS)"
+          elif [ -f debug.keystore.base64 ]; then
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > ci-signing.keystore
+            "$APKSIGNER" sign \
+              --ks ci-signing.keystore \
               --ks-pass pass:android \
               --ks-key-alias androiddebugkey \
               --key-pass pass:android \
               --out release-apks/Lunar-Finished.apk \
               app/build/outputs/apk/release/app-release.apk
+            rm -f ci-signing.keystore
             SIGN_SOURCE="debug.keystore.base64"
           else
-            echo "::error::debug.keystore.base64 not found in repo and KEYSTORE_BASE64 secret is not set — refusing to publish an APK signed with a random key that breaks Google Sign-In."
+            echo "::error::Add the KEYSTORE_BASE64 secret in GitHub (Settings -> Secrets and variables -> Actions) using the contents of debug.keystore.base64 from AI Studio."
             exit 1
           fi
+
+          rm -f my-upload-key.jks
           echo "SIGN_SOURCE=$SIGN_SOURCE" >> "$GITHUB_ENV"
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          APKSIGNER=$(command -v apksigner || find "$SDK_ROOT/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1)
           APK_SHA1=$("$APKSIGNER" verify --print-certs release-apks/Lunar-Finished.apk | grep -m1 "SHA-1 digest" | awk '{print $NF}')
           echo "APK_SHA1=${APK_SHA1:-unknown}" >> "$GITHUB_ENV"
           echo "Signed APK SHA-1: ${APK_SHA1:-unknown}"
