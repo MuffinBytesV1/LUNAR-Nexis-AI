@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.GraphicEq
@@ -120,6 +121,7 @@ import com.example.ui.theme.NexisTheme
 import com.example.ui.viewmodel.NexisDestination
 import com.example.ui.viewmodel.NexisViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
@@ -142,7 +144,25 @@ fun NexisApp(
     wakeEvent: Pair<Long, String?>? = null,
     onWakeEventConsumed: () -> Unit = {},
 ) {
-    val auth = remember { Firebase.auth }
+    val context = LocalContext.current
+    val auth = remember(context) {
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            runCatching { FirebaseApp.initializeApp(context) }
+        }
+        if (FirebaseApp.getApps(context).isNotEmpty()) {
+            runCatching { Firebase.auth }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    if (auth == null) {
+        NexisTheme {
+            FirebaseSetupNoticeScreen()
+        }
+        return
+    }
+
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
 
@@ -855,6 +875,49 @@ private fun TrafficLightDot(
                 .background(color)
                 .border(0.75.dp, Color.Black.copy(alpha = 0.32f), CircleShape),
         )
+    }
+}
+
+@Composable
+private fun FirebaseSetupNoticeScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NexisBlack)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = NexisCharcoal,
+            border = BorderStroke(1.dp, NexisOrange.copy(alpha = 0.45f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("firebase_setup_notice"),
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CloudOff,
+                    contentDescription = "Missing Firebase config",
+                    tint = NexisOrangeBright,
+                    modifier = Modifier.size(44.dp),
+                )
+                Text(
+                    text = "Lunar Setup Needed",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = NexisTextPrimary,
+                )
+                Text(
+                    text = "This APK was built without app/google-services.json, so Firebase and Google Sign-In are turned off.\n\nIn GitHub, open Settings → Secrets and variables → Actions, add a secret named GOOGLE_SERVICES_JSON containing your app/google-services.json file, push or re-run the workflow, and install the new Lunar-Finished.apk.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NexisTextSecondary,
+                )
+            }
+        }
     }
 }
 
