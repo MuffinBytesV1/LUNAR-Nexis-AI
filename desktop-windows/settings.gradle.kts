@@ -16,4 +16,4 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ZarbAI-Windows"
+rootProject.name = "MiiAI-Windows"

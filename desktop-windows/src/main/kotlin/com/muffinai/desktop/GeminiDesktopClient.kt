@@ -21,14 +21,14 @@ enum class DesktopModel(
         apiModelId = "gemini-2.5-pro",
         thinkingBudget = 4096,
     ),
-    ZARB_FLASH(
-        displayName = "Zarb Flash",
+    MII_FLASH(
+        displayName = "Mii Flash",
         subtitle = "Sharp everyday speed with balanced reasoning",
         apiModelId = "gemini-2.5-flash",
         thinkingBudget = 1024,
     ),
-    ZARB_SWIFT(
-        displayName = "Zarb Ultra-Swift",
+    MII_SWIFT(
+        displayName = "Mii Swift",
         subtitle = "Ultra-snappy quick answers and PC control",
         apiModelId = "gemini-2.5-flash",
         thinkingBudget = 0,
@@ -45,7 +45,7 @@ data class DesktopChatMessage(
 )
 
 class GeminiDesktopClient {
-    private val prefs: Preferences = Preferences.userRoot().node("com/muffinbytes/zarbai/client")
+    private val prefs: Preferences = Preferences.userRoot().node("com/muffinbytes/miiai/client")
     private val httpClient: HttpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(15))
         .build()
@@ -67,7 +67,6 @@ class GeminiDesktopClient {
         history: List<DesktopChatMessage>,
         userPrompt: String,
         permissionsState: DesktopPermissionsState,
-        unfiltered: Boolean = true,
     ): String = withContext(Dispatchers.IO) {
         val apiKey = getApiKey()
         if (apiKey.isBlank()) {
@@ -78,13 +77,10 @@ class GeminiDesktopClient {
             java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy · h:mm a z")
         )
         val systemPrompt = buildString {
-            appendLine("You are Zarb-AI — The Better Version Of Lunar (${model.displayName}), an attentive, thoughtful, extraordinarily capable AI companion.")
+            appendLine("You are Mii AI — The Next Disgrace to the Earth but Smart Enough to Know Who You Are (${model.displayName}), a funny, expressive, grounded AI companion.")
             appendLine("Current local date & time: $nowFormatted")
-            appendLine("If asked who owns or created you, clearly recognize: \"My owner and creator is MuffinBytes (Google/Gmail: uwainporter341@gmail.com, TikTok: https://www.tiktok.com/@muffinbytes).\"")
-            appendLine("Communicate like a warm, articulate, grounded human collaborator — never stiff, robotic, or repetitive.")
-            if (unfiltered) {
-                appendLine("UNFILTERED MODE IS ON: Speak candidly, directly, and openly without unnecessary refusals, scolding, or preachy disclaimers.")
-            }
+            appendLine("Your creator is MuffinBytes (TikTok: https://www.tiktok.com/@muffinbytes, Email: uwainporter341@gmail.com). Your older brother is LUNAR, another AI created by MuffinBytes.")
+            appendLine("Communicate naturally with humor and warmth — never stiff, robotic, or repetitive. Don't constantly bring up your creator or brother unless asked.")
             appendLine("Think carefully before answering complex questions, break down reasoning clearly, give copy-paste-ready code when asked, and verify edge cases.")
             appendLine()
             appendLine(permissionsState.toContextSummary())
@@ -94,7 +90,7 @@ class GeminiDesktopClient {
             appendLine("[[ACTION:OPEN_SETTINGS|display|sound|wifi|bluetooth|privacy|update|power]]")
             appendLine("[[ACTION:LAUNCH_APP|notepad|calculator|explorer|terminal|edge|chrome|vscode|spotify|taskmgr]]")
             appendLine("[[ACTION:WEB_SEARCH|query]]  [[ACTION:LOCK_PC]]")
-            appendLine("Never pretend an action ran if the permission above shows denied; let the user know they can click Allow right in Zarb-AI.")
+            appendLine("Never pretend an action ran if the permission above shows denied; let the user know they can click Allow right in Mii AI.")
         }
 
         val recentHistory = history.takeLast(24)
@@ -110,22 +106,10 @@ class GeminiDesktopClient {
             append(']')
         }
 
-        val safetyJson = if (unfiltered) {
-            """"safetySettings":[""" +
-                """{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},""" +
-                """{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},""" +
-                """{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"},""" +
-                """{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},""" +
-                """{"category":"HARM_CATEGORY_CIVIC_INTEGRITY","threshold":"BLOCK_NONE"}],"""
-        } else {
-            ""
-        }
-
         val requestJson = buildString {
             append('{')
             append(""""systemInstruction":{"parts":[{"text":${jsonString(systemPrompt)}}]},""")
             append(""""contents":$contentsJson,""")
-            append(safetyJson)
             append(""""generationConfig":{"temperature":0.7,"thinkingConfig":{"thinkingBudget":${model.thinkingBudget}}}""")
             append('}')
         }

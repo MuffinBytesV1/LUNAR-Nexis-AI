@@ -6,7 +6,7 @@ plugins {
     id("org.jetbrains.compose") version "1.7.3"
 }
 
-group = "com.muffinbytes.zarbai.desktop"
+group = "com.muffinbytes.miiai.desktop"
 version = "1.0.0"
 
 kotlin {
@@ -26,9 +26,9 @@ compose.desktop {
 
         nativeDistributions {
             targetFormats(TargetFormat.Exe, TargetFormat.Msi)
-            packageName = "Zarb-AI"
+            packageName = "MiiAI"
             packageVersion = "1.0.0"
-            description = "Zarb-AI — The Better Version Of Lunar · Runs alongside Lunar on Windows"
+            description = "Mii AI — The Next Disgrace to the Earth · Runs alongside LUNAR on Windows"
             vendor = "MuffinBytes"
             copyright = "© 2026 MuffinBytes"
 
@@ -42,12 +42,12 @@ compose.desktop {
             )
 
             windows {
-                menuGroup = "Zarb-AI"
+                menuGroup = "Mii AI"
                 shortcut = true
                 perUserInstall = true
                 dirChooser = true
-                upgradeUuid = "c7f194b3-42a8-4e6f-9b21-3d8a7e5c219f"
-                iconFile.set(project.file("src/main/resources/muffin_icon.ico"))
+                upgradeUuid = "8e2a4d71-5b9c-4c3e-a812-6f4b9d1e0c55"
+                iconFile.set(project.file("src/main/resources/mii_icon.ico"))
             }
         }
     }

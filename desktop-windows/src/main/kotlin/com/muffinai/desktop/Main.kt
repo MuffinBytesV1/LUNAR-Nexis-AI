@@ -131,7 +131,7 @@ private val TextSecondary = Color(0xFF394860)
 private val TextMuted = Color(0xFF5D6D85)
 private val SuccessMint = Color(0xFF15803D)
 
-private val ZarbDesktopScheme = lightColorScheme(
+private val MiiDesktopScheme = lightColorScheme(
     primary = WarmOrange,
     onPrimary = Color(0xFFF9FBFD),
     primaryContainer = WarmOrangeContainer,
@@ -155,17 +155,17 @@ private fun loadResourceImageBitmap(path: String): ImageBitmap? = runCatching {
 fun main() = application {
     val windowState = rememberWindowState(width = 1200.dp, height = 800.dp)
     val appIconPainter = remember {
-        loadResourceImageBitmap("zarb_logo.jpg")?.let { androidx.compose.ui.graphics.painter.BitmapPainter(it) }
+        loadResourceImageBitmap("mii_logo.png")?.let { androidx.compose.ui.graphics.painter.BitmapPainter(it) }
     }
 
     Window(
         onCloseRequest = ::exitApplication,
         state = windowState,
-        title = "Zarb-AI — The Better Version Of Lunar",
+        title = "Mii AI — Companion PC App",
         icon = appIconPainter,
         undecorated = true,
     ) {
-        MaterialTheme(colorScheme = ZarbDesktopScheme) {
+        MaterialTheme(colorScheme = MiiDesktopScheme) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -173,7 +173,7 @@ fun main() = application {
                     .border(1.dp, BorderSubtle),
             ) {
                 WindowDraggableArea(modifier = Modifier.fillMaxWidth()) {
-                    MacOsZarbTitleBar(
+                    MacOsMiiTitleBar(
                         isMaximized = windowState.placement == WindowPlacement.Maximized,
                         onExit = ::exitApplication,
                         onMinimize = { windowState.isMinimized = true },
@@ -195,7 +195,7 @@ fun main() = application {
 }
 
 @Composable
-private fun MacOsZarbTitleBar(
+private fun MacOsMiiTitleBar(
     isMaximized: Boolean,
     onExit: () -> Unit,
     onMinimize: () -> Unit,
@@ -225,7 +225,7 @@ private fun MacOsZarbTitleBar(
                 )
             }
             Text(
-                text = "Zarb-AI — The Better Version Of Lunar",
+                text = "Mii AI — The Next Disgrace to the Earth",
                 color = TextPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
@@ -267,7 +267,7 @@ private fun MacTrafficDot(
 @Composable
 private fun MuffinDesktopRoot() {
     var showSplash by remember { mutableStateOf(true) }
-    val logoBitmap = remember { loadResourceImageBitmap("zarb_logo.jpg") }
+    val logoBitmap = remember { loadResourceImageBitmap("mii_logo.png") }
 
     LaunchedEffect(Unit) {
         delay(1200)
@@ -341,8 +341,8 @@ private fun MuffinDesktopSplash(logoBitmap: ImageBitmap?) {
                 if (logoBitmap != null) {
                     Image(
                         bitmap = logoBitmap,
-                        contentDescription = "Zarb-AI",
-                        contentScale = ContentScale.Crop,
+                        contentDescription = "Mii AI",
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .size(106.dp)
                             .clip(CircleShape)
@@ -363,14 +363,14 @@ private fun MuffinDesktopSplash(logoBitmap: ImageBitmap?) {
 
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Zarb-AI",
+                    text = "Mii AI",
                     color = TextPrimary,
                     fontSize = 30.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.5).sp,
                 )
                 Text(
-                    text = "The Better Version Of Lunar · Windows Edition",
+                    text = "Runs Alongside LUNAR · Windows Edition",
                     color = TextSecondary,
                     fontSize = 13.sp,
                 )
@@ -409,7 +409,6 @@ private fun MuffinDesktopWorkspace(logoBitmap: ImageBitmap?) {
     var showPermissionsDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var vfxEnabled by remember { mutableStateOf(true) }
-    var unfilteredAi by remember { mutableStateOf(true) }
     var cursorPos by remember { mutableStateOf(Offset(540f, 340f)) }
 
     val listState = rememberLazyListState()
@@ -478,7 +477,6 @@ private fun MuffinDesktopWorkspace(logoBitmap: ImageBitmap?) {
                     history = historySnapshot,
                     userPrompt = promptText,
                     permissionsState = permissions,
-                    unfiltered = unfilteredAi,
                 )
                 val parsed = WindowsControlExecutor.parseAiDirectives(rawReply)
                 var firstMissing: DesktopPermissionGroup? = null
@@ -582,8 +580,8 @@ private fun MuffinDesktopWorkspace(logoBitmap: ImageBitmap?) {
                         if (logoBitmap != null) {
                             Image(
                                 bitmap = logoBitmap,
-                                contentDescription = "Zarb-AI",
-                                contentScale = ContentScale.Crop,
+                                contentDescription = "Mii AI",
+                                contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
@@ -591,8 +589,8 @@ private fun MuffinDesktopWorkspace(logoBitmap: ImageBitmap?) {
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Zarb-AI", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                            Text("The Better Version Of Lunar", color = TextMuted, fontSize = 11.sp)
+                            Text("Mii AI", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            Text("MAKI V2 · Windows", color = TextMuted, fontSize = 11.sp)
                         }
                         IconButton(onClick = { showSettingsDialog = true }) {
                             Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = TextSecondary)
@@ -742,8 +740,8 @@ private fun MuffinDesktopWorkspace(logoBitmap: ImageBitmap?) {
                             if (logoBitmap != null) {
                                 Image(
                                     bitmap = logoBitmap,
-                                    contentDescription = "Zarb-AI",
-                                    contentScale = ContentScale.Crop,
+                                    contentDescription = "Mii AI",
+                                    contentScale = ContentScale.Fit,
                                     modifier = Modifier
                                         .size(92.dp)
                                         .clip(CircleShape)
@@ -757,7 +755,7 @@ private fun MuffinDesktopWorkspace(logoBitmap: ImageBitmap?) {
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                text = "Ask deep technical questions, plan projects, or tell Zarb-AI to adjust your Windows PC.",
+                                text = "Ask deep technical questions, plan projects, or tell Mii AI to adjust your Windows PC.",
                                 color = TextSecondary,
                                 fontSize = 14.sp,
                             )
@@ -840,7 +838,7 @@ private fun MuffinDesktopWorkspace(logoBitmap: ImageBitmap?) {
                         OutlinedTextField(
                             value = draft,
                             onValueChange = { draft = it },
-                            placeholder = { Text("Ask Zarb-AI anything, or type a Windows command...", color = TextMuted) },
+                            placeholder = { Text("Ask Mii AI anything, or type a Windows command...", color = TextMuted) },
                             maxLines = 6,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Color.Transparent,
@@ -892,7 +890,7 @@ private fun MuffinDesktopWorkspace(logoBitmap: ImageBitmap?) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "Choose exactly what Zarb-AI is allowed to control on your computer.",
+                        text = "Choose exactly what Mii AI is allowed to control on your computer.",
                         color = TextSecondary,
                         fontSize = 13.sp,
                     )
@@ -944,7 +942,7 @@ private fun MuffinDesktopWorkspace(logoBitmap: ImageBitmap?) {
         AlertDialog(
             onDismissRequest = { showSettingsDialog = false },
             containerColor = ObsidianCard,
-            title = { Text("Zarb-AI Settings", color = TextPrimary) },
+            title = { Text("Mii AI Settings", color = TextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(
@@ -983,18 +981,6 @@ private fun MuffinDesktopWorkspace(logoBitmap: ImageBitmap?) {
                             checked = vfxEnabled,
                             onCheckedChange = { vfxEnabled = it },
                             colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFFF9FBFD), checkedTrackColor = WarmOrange),
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Unfiltered Mode (Can Say Anything)", color = TextPrimary, fontSize = 14.sp)
-                        Switch(
-                            checked = unfilteredAi,
-                            onCheckedChange = { unfilteredAi = it },
-                            colors = SwitchDefaults.colors(checkedThumbColor = ObsidianBg, checkedTrackColor = WarmOrange),
                         )
                     }
                 }

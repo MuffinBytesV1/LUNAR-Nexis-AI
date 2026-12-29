@@ -74,7 +74,7 @@ data class ParsedDesktopReply(
 )
 
 object WindowsControlExecutor {
-    private val prefs: Preferences = Preferences.userRoot().node("com/muffinbytes/zarbai/controls")
+    private val prefs: Preferences = Preferences.userRoot().node("com/muffinbytes/miiai/controls")
     private val actionRegex = Regex("""\[\[ACTION:([A-Za-z0-9_]+)(?:\|([^\]]*))?]]""")
 
     private val allowedApps = mapOf(
@@ -229,7 +229,7 @@ object WindowsControlExecutor {
                     return DesktopActionResult(false, "App & Browser permission is off — allow it to open Windows apps.", DesktopPermissionGroup.APP_LAUNCH)
                 }
                 val cmdArgs = allowedApps[command.target]
-                    ?: return DesktopActionResult(false, "\"${command.target}\" is not in Zarb-AI's safe Windows app list.")
+                    ?: return DesktopActionResult(false, "\"${command.target}\" is not in Mii AI's safe Windows app list.")
                 if (!isWindows) {
                     return DesktopActionResult(true, "Requested launch of ${command.target}")
                 }
