@@ -53,8 +53,9 @@ import androidx.credentials.CredentialManager
 import com.example.data.cloud.attemptAutoSignIn
 import com.example.data.cloud.onGoogleSignInClicked
 import com.example.data.voice.VoicePhase
-import com.example.ui.components.LunarSpaceBackdrop
-import com.example.ui.components.NexisOrb
+import com.example.ui.components.EclipseTouchVfxOverlay
+import com.example.ui.components.EclipseVoiceHorizonBackdrop
+import com.example.ui.components.VoicePetalOrb
 import com.example.ui.theme.NexisBlack
 import com.example.ui.theme.NexisCharcoal
 import com.example.ui.theme.NexisError
@@ -94,36 +95,35 @@ fun LunarAuthScreen(
         )
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(NexisBlack)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.Center,
-    ) {
-        LunarSpaceBackdrop(
-            energy = 0.25f,
-            scrimAlpha = 0.45f,
-            showMeteors = true,
-            modifier = Modifier.fillMaxSize(),
-        )
+    EclipseTouchVfxOverlay(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(NexisBlack),
+            contentAlignment = Alignment.Center,
+        ) {
+            EclipseVoiceHorizonBackdrop(
+                energy = if (isSigningIn) 0.55f else 0.18f,
+                modifier = Modifier.fillMaxSize(),
+            )
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 480.dp)
                 .verticalScroll(rememberScrollState())
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Spacer(modifier = Modifier.height(8.dp))
 
-            NexisOrb(
+            VoicePetalOrb(
                 phase = if (isSigningIn) VoicePhase.THINKING else VoicePhase.IDLE,
-                energy = if (isSigningIn) 0.8f else 0.22f,
-                modifier = Modifier.size(164.dp),
+                energy = if (isSigningIn) 0.72f else 0.25f,
+                modifier = Modifier.size(190.dp),
             )
 
             Column(
@@ -147,7 +147,7 @@ fun LunarAuthScreen(
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text = "Lunar · The Next Gen AI",
+                            text = "Zarb-AI",
                             style = MaterialTheme.typography.labelSmall,
                             color = NexisOrangeBright,
                         )
@@ -155,7 +155,7 @@ fun LunarAuthScreen(
                 }
 
                 Text(
-                    text = "Welcome to Lunar",
+                    text = "Welcome to Zarb-AI",
                     style = MaterialTheme.typography.headlineLarge.copy(
                         fontFamily = NexisSerifFontFamily,
                         fontSize = 32.sp,
@@ -165,7 +165,7 @@ fun LunarAuthScreen(
                 )
 
                 Text(
-                    text = "Sign in with your Google or Gmail account to unlock AI chat, voice mode, live web search, and photorealistic image creation.",
+                    text = "Sign in with Google so Zarb-AI knows your name — we never access Gmail, Drive, or other private Google data.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = NexisTextSecondary,
                     textAlign = TextAlign.Center,
@@ -282,6 +282,7 @@ fun LunarAuthScreen(
                     )
                 }
             }
+        }
         }
     }
 }

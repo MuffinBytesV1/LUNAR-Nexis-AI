@@ -1,4 +1,4 @@
-name: Build Lunar Finished APK
+name: Build Mii AI (Android APK)
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build Finished APK
+    name: Build Mii AI APK
     runs-on: ubuntu-latest
 
     steps:
@@ -31,7 +31,6 @@ jobs:
           echo "Using SDKMANAGER=$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
-          # Ensure compatibility if any tool looks for android-37 without .0
           if [ -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
             ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
           fi
@@ -49,12 +48,12 @@ jobs:
             printf '%s' "${{ secrets.GOOGLE_SERVICES_JSON }}" > app/google-services.json
             echo "Restored app/google-services.json from GitHub secret."
           elif [ -f app/google-services.json ]; then
-            echo "Using committed app/google-services.json."
+            echo "Using committed app/google-services.json (project gen-lang-client-0588862675)."
           elif [ -f GOOGLE_SERVICES_JSON ]; then
             cp GOOGLE_SERVICES_JSON app/google-services.json
             echo "Copied root GOOGLE_SERVICES_JSON into app/google-services.json."
           else
-            echo "::warning::app/google-services.json is missing — APK will build cleanly, and adding the GOOGLE_SERVICES_JSON GitHub secret enables live Firebase & Google Sign-In."
+            echo "::warning::app/google-services.json is missing — add the GOOGLE_SERVICES_JSON GitHub secret for live Firebase & Google Sign-In."
           fi
 
       - name: Prepare temporary Gradle signing keystore
@@ -65,14 +64,14 @@ jobs:
             -keyalg RSA \
             -keysize 2048 \
             -validity 10000 \
-            -storepass lunarbuild123 \
-            -keypass lunarbuild123 \
-            -dname "CN=Lunar, O=MuffinBytes, C=US"
+            -storepass miiaibuild123 \
+            -keypass miiaibuild123 \
+            -dname "CN=MiiAI, O=MuffinBytes, C=US"
           echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
-          echo "STORE_PASSWORD=lunarbuild123" >> "$GITHUB_ENV"
-          echo "KEY_PASSWORD=lunarbuild123" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=miiaibuild123" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=miiaibuild123" >> "$GITHUB_ENV"
 
-      - name: Build Finished APK
+      - name: Build Mii AI Release APK
         run: |
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
@@ -81,7 +80,7 @@ jobs:
             gradle :app:assembleRelease --no-daemon --no-configuration-cache -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
           fi
 
-      - name: Stage & sign Finished APK with registered Firebase SHA-1
+      - name: Stage & sign Mii AI APK with registered Firebase SHA-1
         env:
           CI_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           CI_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -106,7 +105,7 @@ jobs:
               --ks-pass "pass:$STORE_PASS" \
               --ks-key-alias "$SIGN_ALIAS" \
               --key-pass "pass:$KEY_PASS" \
-              --out release-apks/Lunar-Finished.apk \
+              --out release-apks/MiiAI-Finished.apk \
               app/build/outputs/apk/release/app-release.apk
             rm -f ci-signing.keystore
             SIGN_SOURCE="KEYSTORE_BASE64 secret ($SIGN_ALIAS)"
@@ -117,7 +116,7 @@ jobs:
               --ks-pass pass:android \
               --ks-key-alias androiddebugkey \
               --key-pass pass:android \
-              --out release-apks/Lunar-Finished.apk \
+              --out release-apks/MiiAI-Finished.apk \
               app/build/outputs/apk/release/app-release.apk
             rm -f ci-signing.keystore
             SIGN_SOURCE="debug.keystore.base64"
@@ -127,39 +126,44 @@ jobs:
           fi
 
           rm -f my-upload-key.jks
-          echo "SIGN_SOURCE=$SIGN_SOURCE" >> "$GITHUB_ENV"
-          APK_SHA1=$("$APKSIGNER" verify --print-certs release-apks/Lunar-Finished.apk | grep -m1 "SHA-1 digest" | awk '{print $NF}')
-          echo "APK_SHA1=${APK_SHA1:-unknown}" >> "$GITHUB_ENV"
+          APK_SHA1=$("$APKSIGNER" verify --print-certs release-apks/MiiAI-Finished.apk | grep -m1 "SHA-1 digest" | awk '{print $NF}')
           echo "Signed APK SHA-1: ${APK_SHA1:-unknown}"
-          if [ -f app/google-services.json ]; then
-            GS_STATUS="present"
-          else
-            GS_STATUS="missing"
-          fi
-          echo "GS_STATUS=$GS_STATUS" >> "$GITHUB_ENV"
           {
-            echo "### Lunar Finished APK Verification"
+            echo "### Mii AI Finished APK Verification"
+            echo "- Firebase project: \`gen-lang-client-0588862675\` (shared with LUNAR)"
             echo "- Signing source: \`$SIGN_SOURCE\`"
             echo "- APK SHA-1: \`${APK_SHA1:-unknown}\`"
             echo "- Expected SHA-1: \`93418864fdef9ea0b578462bf606708c3ee24358\`"
-            echo "- \`app/google-services.json\`: \`$GS_STATUS\`"
           } >> "$GITHUB_STEP_SUMMARY"
-          ls -lh release-apks/Lunar-Finished.apk
+          ls -lh release-apks/MiiAI-Finished.apk
 
-      - name: Upload Finished APK artifact
+      - name: Upload Mii AI APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: Lunar-Finished-APK
-          path: release-apks/Lunar-Finished.apk
+          name: MiiAI-Finished-APK
+          path: release-apks/MiiAI-Finished.apk
           archive: false
 
+  release:
+    name: Publish Mii AI Release APK
+    needs: [build-apk]
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v5
+        with:
+          name: MiiAI-Finished-APK
+          path: release-assets
+
       - name: Publish downloadable GitHub Release
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          ls -lh release-assets/
           TAG="v1.0.${{ github.run_number }}"
           gh release create "$TAG" \
-            release-apks/Lunar-Finished.apk \
-            --title "Lunar $TAG (Finished APK)" \
-            --notes "Download Lunar-Finished.apk directly onto your Android phone. (Signed via: $SIGN_SOURCE | SHA-1: $APK_SHA1 | Firebase config: $GS_STATUS)"
+            release-assets/MiiAI-Finished.apk \
+            --title "Mii AI $TAG (Android APK)" \
+            --notes "Download MiiAI-Finished.apk for Android. Shares Firebase project gen-lang-client-0588862675 cleanly alongside LUNAR."

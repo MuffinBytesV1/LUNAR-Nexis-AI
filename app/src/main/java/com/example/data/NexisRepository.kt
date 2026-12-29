@@ -123,13 +123,21 @@ class NexisRepository(
     suspend fun setOrbStyle(style: com.example.data.preferences.LunarOrbStyle) = preferences.setOrbStyle(style)
     suspend fun setBackdropTheme(theme: com.example.data.preferences.LunarBackdropTheme) = preferences.setBackdropTheme(theme)
     suspend fun setVfxPreset(preset: com.example.data.preferences.LunarVfxPreset) = preferences.setVfxPreset(preset)
+    suspend fun setCustomCupColor(argb: Int) = preferences.setCustomCupColor(argb)
+    suspend fun setCustomTopColor(argb: Int) = preferences.setCustomTopColor(argb)
     suspend fun setVoiceProfile(profile: com.example.data.preferences.LunarVoiceProfile) = preferences.setVoiceProfile(profile)
     suspend fun setDesktopWindowMode(enabled: Boolean) = preferences.setDesktopWindowMode(enabled)
     suspend fun setSafeGuardrails(enabled: Boolean) = preferences.setSafeGuardrails(enabled)
     suspend fun setSaveChatHistory(enabled: Boolean) = preferences.setSaveChatHistory(enabled)
     suspend fun setOnDeviceVoicePrivacy(enabled: Boolean) = preferences.setOnDeviceVoicePrivacy(enabled)
-    suspend fun recordAiUsage(model: NexisModel, isVoice: Boolean) =
-        preferences.recordAiUsage(model, isVoice)
+    suspend fun setTutorialCompleted(completed: Boolean) = preferences.setTutorialCompleted(completed)
+    suspend fun incrementGuestMessagesSent(): Int = preferences.incrementGuestMessagesSent()
+    suspend fun resetGuestMessagesSent() = preferences.resetGuestMessagesSent()
+    suspend fun startFreeTrial() = preferences.startFreeTrial()
+    suspend fun subscribeProPlan() = preferences.subscribeProPlan()
+    suspend fun cancelPlanOrTrial() = preferences.cancelPlanOrTrial()
+    suspend fun recordAiUsage(model: NexisModel, isVoice: Boolean, sentenceCount: Int = 1) =
+        preferences.recordAiUsage(model, isVoice, sentenceCount)
     suspend fun resetUsageCounters() = preferences.resetUsageCounters()
     suspend fun resetPreferencesToDefault() = preferences.resetPreferencesToDefault()
 
@@ -142,8 +150,8 @@ class NexisRepository(
         val isoFormatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
 
         val root = JSONObject().apply {
-            put("app", "Lunar-The Next Gen AI")
-            put("assistant", "Lunar")
+            put("app", "Zarb-AI")
+            put("assistant", "Zarb-AI — The Better Version Of Lunar")
             put("creator", "MuffinBytes")
             put("exportedAt", isoFormatter.format(Date()))
             put(

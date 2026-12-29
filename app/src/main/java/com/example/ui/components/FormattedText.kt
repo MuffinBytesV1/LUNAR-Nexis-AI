@@ -138,7 +138,7 @@ fun NexisFormattedMessage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(NexisBlack)
+                            .background(NexisSurfaceElevated)
                             .border(1.dp, NexisBorderSubtle, RoundedCornerShape(14.dp)),
                     ) {
                         if (block.language.isNotBlank()) {
@@ -165,7 +165,7 @@ fun NexisFormattedMessage(
                                 fontFamily = NexisMonoFontFamily,
                                 fontSize = 12.5.sp,
                                 lineHeight = 19.sp,
-                                color = NexisOrangeBright.copy(alpha = 0.92f),
+                                color = NexisTextPrimary,
                             )
                         }
                     }

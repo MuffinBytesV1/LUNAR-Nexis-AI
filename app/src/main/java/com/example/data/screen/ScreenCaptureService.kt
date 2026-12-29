@@ -43,6 +43,7 @@ data class ScreenShareState(
     val isSharing: Boolean = false,
     val latestFrame: Bitmap? = null,
     val statusText: String = "",
+    val errorMessage: String? = null,
     val lastUpdatedMs: Long = 0L,
 )
 
@@ -54,10 +55,11 @@ object ScreenShareHolder {
     private val _state = MutableStateFlow(ScreenShareState())
     val state: StateFlow<ScreenShareState> = _state.asStateFlow()
 
-    fun updateSharing(active: Boolean, status: String = "") {
+    fun updateSharing(active: Boolean, status: String = "", error: String? = null) {
         _state.value = _state.value.copy(
             isSharing = active,
             statusText = status,
+            errorMessage = error,
             latestFrame = if (!active) null else _state.value.latestFrame,
         )
     }
@@ -66,8 +68,9 @@ object ScreenShareHolder {
         _state.value = _state.value.copy(
             isSharing = true,
             latestFrame = bitmap,
+            errorMessage = null,
             lastUpdatedMs = System.currentTimeMillis(),
-            statusText = "Sharing screen with MAKI",
+            statusText = "Sharing screen with Mii AI",
         )
     }
 }
@@ -176,10 +179,11 @@ class ScreenCaptureService : Service() {
 
                     val plane = image.planes[0]
                     val buffer = plane.buffer
-                    val pixelStride = plane.pixelStride
+                    buffer.rewind()
+                    val pixelStride = plane.pixelStride.coerceAtLeast(1)
                     val rowStride = plane.rowStride
-                    val rowPadding = rowStride - pixelStride * captureWidth
-                    val paddedWidth = captureWidth + rowPadding / pixelStride
+                    val rowPadding = (rowStride - pixelStride * captureWidth).coerceAtLeast(0)
+                    val paddedWidth = (captureWidth + rowPadding / pixelStride).coerceAtLeast(captureWidth)
 
                     val rawBitmap = Bitmap.createBitmap(
                         paddedWidth,
@@ -212,9 +216,14 @@ class ScreenCaptureService : Service() {
                 null,
                 mainHandler,
             )
-            ScreenShareHolder.updateSharing(true, "Sharing screen with MAKI")
+            ScreenShareHolder.updateSharing(true, "Sharing screen with Mii AI")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start MediaProjection", e)
+            ScreenShareHolder.updateSharing(
+                active = false,
+                status = "",
+                error = "Screen sharing couldn't start: ${e.localizedMessage ?: "permission or Android restriction."}",
+            )
             stopCaptureAndSelf()
         }
     }
@@ -270,10 +279,10 @@ class ScreenCaptureService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Lunar Screen Sharing",
+                "Mii AI Screen Sharing",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Active while sharing your screen with MAKI in Voice Mode."
+                description = "Active while sharing your screen with Mii AI in Voice Mode."
             }
             val nm = getSystemService(NotificationManager::class.java)
             nm?.createNotificationChannel(channel)
@@ -295,7 +304,7 @@ class ScreenCaptureService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Lunar is viewing your screen")
+            .setContentTitle("Mii AI is viewing your screen")
             .setContentText("Tap Stop anytime to end screen sharing.")
             .setContentIntent(openIntent)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent)
@@ -324,8 +333,12 @@ class ScreenCaptureService : Service() {
                 action = ACTION_STOP
             }
             try {
-                context.stopService(intent)
+                context.startService(intent)
             } catch (_: Exception) {
+                try {
+                    context.stopService(intent)
+                } catch (_: Exception) {
+                }
             }
         }
     }

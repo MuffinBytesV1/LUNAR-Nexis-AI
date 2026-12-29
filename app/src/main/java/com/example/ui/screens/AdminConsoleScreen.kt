@@ -98,9 +98,9 @@ import com.example.ui.theme.NexisTextSecondary
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-private val SuccessGreen = Color(0xFF4ADE80)
-private val WarningAmber = Color(0xFFFBBF24)
-private val InfoCyan = Color(0xFF38BDF8)
+private val SuccessGreen = Color(0xFF15803D)
+private val WarningAmber = Color(0xFFB45309)
+private val InfoCyan = Color(0xFF1D5FD6)
 
 private enum class UserFilter(val label: String) {
     ALL("All"),
@@ -316,7 +316,7 @@ fun AdminConsoleScreen(
                             )
                         }
                         Text(
-                            text = "Updates every existing Lunar account right now and sets the default for all future sign-ups.",
+                            text = "Updates every existing Zarb-AI account right now and sets the default for all future sign-ups.",
                             style = MaterialTheme.typography.bodySmall,
                             color = NexisTextSecondary,
                         )
@@ -499,8 +499,8 @@ fun AdminConsoleScreen(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = NexisOrangeBright,
                                 unfocusedBorderColor = NexisSurfaceHigh,
-                                focusedContainerColor = NexisBlack.copy(alpha = 0.6f),
-                                unfocusedContainerColor = NexisBlack.copy(alpha = 0.5f),
+                                focusedContainerColor = NexisSurfaceElevated,
+                                unfocusedContainerColor = NexisSurfaceElevated,
                             ),
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
@@ -511,7 +511,7 @@ fun AdminConsoleScreen(
                         AnimatedVisibility(visible = !commandOutput.isNullOrBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = NexisBlack.copy(alpha = 0.72f),
+                                color = NexisSurfaceElevated,
                                 border = BorderStroke(1.dp, NexisOrange.copy(alpha = 0.32f)),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -634,7 +634,7 @@ fun AdminConsoleScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = if (users.isEmpty()) "No users have signed into Lunar yet."
+                            text = if (users.isEmpty()) "No users have signed into Zarb-AI yet."
                             else "No users match your search or filter.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = NexisTextMuted,
@@ -755,9 +755,9 @@ fun AdminConsoleScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = when (action) {
-                            PendingModerationAction.BAN -> "Blocks ${user.email} from using Lunar until you unban them."
+                            PendingModerationAction.BAN -> "Blocks ${user.email} from using Zarb-AI until you unban them."
                             PendingModerationAction.KICK -> "Signs ${user.email} out right now. They can sign back in later."
-                            PendingModerationAction.UNBAN -> "Restores full Lunar access for ${user.email}."
+                            PendingModerationAction.UNBAN -> "Restores full Zarb-AI access for ${user.email}."
                             PendingModerationAction.LIMIT -> "Choose the maximum AI messages/requests per day for ${user.email}."
                             PendingModerationAction.UNLIMITED -> "Removes the daily usage cap for ${user.email}."
                             PendingModerationAction.RESET_USAGE -> "Resets today's usage count back to 0 for ${user.email}."
@@ -973,7 +973,7 @@ private fun AdminUserCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = user.displayName.ifBlank { "Lunar User" },
+                            text = user.displayName.ifBlank { "Zarb-AI User" },
                             style = MaterialTheme.typography.titleSmall,
                             color = NexisTextPrimary,
                             maxLines = 1,

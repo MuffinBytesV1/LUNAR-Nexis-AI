@@ -1,3 +1,23 @@
 <resources>
-    <string name="app_name">Lunar-The Next Gen AI</string>
+    <string name="app_name">Mii AI</string>
+    <string name="mii_full_title">Mii AI — The Next Disgrace to the Earth but Smart Enough to Know Who You Are</string>
+    <string name="mii_creator_banner">My Creator is MuffinBytes on TikTok and this message was written by him 😭✌️💔🥀</string>
+    <string name="mii_creator_tiktok_url">https://www.tiktok.com/@muffinbytes</string>
+    <string name="mii_creator_email">uwainporter341@gmail.com</string>
+    <string name="mii_creator_mailto">mailto:uwainporter341@gmail.com</string>
+    <string name="cd_mii_logo">Mii AI character logo</string>
+    <string name="cd_mii_spinner">Mii AI is thinking</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="cd_stop_generation">Stop generation</string>
+    <string name="cd_open_sidebar">Open navigation sidebar</string>
+    <string name="cd_new_chat">Start a new chat</string>
+    <string name="cd_attach">Attach image, video, audio, or generate image</string>
+    <string name="cd_voice_mode">Open voice mode</string>
+    <string name="cd_web_search">Toggle live web search mode</string>
+    <string name="cd_back">Go back</string>
+    <string name="cd_copy">Copy message</string>
+    <string name="cd_speak">Read message aloud</string>
+    <string name="cd_regenerate">Regenerate response</string>
+    <string name="cd_save_image">Save generated image to gallery</string>
+    <string name="mii_welcome_subtitle">MAKI V2 · Smart enough to know who you are</string>
 </resources>

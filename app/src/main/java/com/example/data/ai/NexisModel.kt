@@ -10,38 +10,57 @@ enum class NexisModel(
     val speedTier: String,
     val thinkingLevel: ThinkingLevel,
     val creditWeight: Int,
+    val requiresPlan: Boolean = false,
 ) {
     FLASH_LITE(
         id = "gemini-4-hydrogen",
-        displayName = "MAKI V1",
-        shortName = "MAKI V1",
-        tagline = "Peak intelligence · Hyper-speed streaming",
-        speedTier = "Turbo",
-        thinkingLevel = ThinkingLevel.LOW,
+        displayName = "MAKI V2",
+        shortName = "MAKI V2",
+        tagline = "Free for now · Supreme multi-step reasoning built to tackle anything",
+        speedTier = "Free · Supreme",
+        thinkingLevel = ThinkingLevel.HIGH,
         creditWeight = 3,
+        requiresPlan = false,
     ),
     FLASH(
         id = "gemini-3.8-flash",
-        displayName = "Lunar Flash",
+        displayName = "Zarb Flash",
         shortName = "Flash",
-        tagline = "Creative synthesis · Hyper-speed replies",
-        speedTier = "Hyper",
-        thinkingLevel = ThinkingLevel.LOW,
+        tagline = "Sharp synthesis · Fast balanced thinking",
+        speedTier = "Fast",
+        thinkingLevel = ThinkingLevel.MEDIUM,
         creditWeight = 2,
+        requiresPlan = false,
     ),
     HYDROGEN(
         id = "gemini-3.5-flash-lite",
-        displayName = "Lunar Swift",
+        displayName = "Zarb Swift",
         shortName = "Swift",
-        tagline = "Zero-lag instant · Maximum typing velocity",
-        speedTier = "Instant",
-        thinkingLevel = ThinkingLevel.MINIMAL,
+        tagline = "Faster than ChatGPT · Ultra-fast instant clarity",
+        speedTier = "Hyper-Fast",
+        thinkingLevel = ThinkingLevel.LOW,
         creditWeight = 1,
+        requiresPlan = false,
     );
+
+    fun resolvedDisplayName(hasPlan: Boolean): String = when {
+        this == HYDROGEN && hasPlan -> "Zarb Ultra-Swift"
+        else -> displayName
+    }
+
+    fun resolvedShortName(hasPlan: Boolean): String = when {
+        this == HYDROGEN && hasPlan -> "Ultra-Swift"
+        else -> shortName
+    }
+
+    fun resolvedTagline(hasPlan: Boolean): String = when {
+        this == HYDROGEN && hasPlan -> "Hyper-fast streaming unlocked"
+        else -> tagline
+    }
 
     companion object {
         fun fromId(id: String): NexisModel =
-            entries.firstOrNull { it.id == id } ?: FLASH_LITE
+            entries.firstOrNull { it.id == id } ?: HYDROGEN
     }
 }
 

@@ -25,47 +25,53 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DesktopWindows
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Healing
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stream
 import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.filled.TextFields
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,22 +79,28 @@ import com.example.data.ai.NexisModel
 import com.example.data.ai.ResponseStyle
 import com.example.data.diagnostics.DevicePerformanceProfile
 import com.example.data.diagnostics.HealthCheckReport
+import com.example.data.preferences.FREE_DAILY_SENTENCE_LIMIT
 import com.example.data.preferences.LunarBackdropTheme
 import com.example.data.preferences.LunarOrbStyle
 import com.example.data.preferences.LunarVfxPreset
 import com.example.data.preferences.LunarVoiceProfile
 import com.example.data.preferences.NexisUserSettings
+import com.example.data.preferences.WinterMoonSwatches
+import com.example.data.preferences.WinterTrimSwatches
 import com.example.data.voice.VoicePhase
 import com.example.data.voice.WakeWordState
+import com.example.ui.components.ChristmasMoonArtwork
 import com.example.ui.components.LunarSpaceBackdrop
-import com.example.ui.components.NexisOrb
+import com.example.ui.components.rememberDeviceGravityTilt
 import com.example.ui.theme.LocalNexisVisualExtras
 import com.example.ui.theme.NexisBlack
 import com.example.ui.theme.NexisCharcoal
 import com.example.ui.theme.NexisError
+import com.example.ui.theme.NexisFrostWhite
 import com.example.ui.theme.NexisOrange
 import com.example.ui.theme.NexisOrangeBright
 import com.example.ui.theme.NexisOrangeContainer
+import com.example.ui.theme.NexisOrangeCore
 import com.example.ui.theme.NexisSerifFontFamily
 import com.example.ui.theme.NexisSuccess
 import com.example.ui.theme.NexisSurfaceElevated
@@ -104,9 +116,13 @@ fun SettingsScreen(
     wakeWordState: WakeWordState,
     performanceProfile: DevicePerformanceProfile,
     healthReport: HealthCheckReport,
+    signedInEmail: String? = null,
+    signedInDisplayName: String? = null,
+    hasUnlimitedPlan: Boolean = settings.hasActivePlan,
     onSelectModel: (NexisModel) -> Unit,
     onSelectResponseStyle: (ResponseStyle) -> Unit,
     onToggleStreaming: (Boolean) -> Unit,
+    onToggleSafeGuardrails: (Boolean) -> Unit = {},
     onToggleAutoSpeak: (Boolean) -> Unit,
     onSpeechRateChange: (Float) -> Unit,
     onSpeechPitchChange: (Float) -> Unit,
@@ -117,6 +133,8 @@ fun SettingsScreen(
     onToggleAutoOptimize: (Boolean) -> Unit,
     onToggleHighContrast: (Boolean) -> Unit,
     onSelectOrbStyle: (LunarOrbStyle) -> Unit,
+    onSelectCupColor: (Int) -> Unit = {},
+    onSelectTopColor: (Int) -> Unit = {},
     onSelectBackdropTheme: (LunarBackdropTheme) -> Unit,
     onSelectVfxPreset: (LunarVfxPreset) -> Unit,
     onSelectVoiceProfile: (LunarVoiceProfile) -> Unit,
@@ -128,7 +146,11 @@ fun SettingsScreen(
     onResetStuckServices: () -> Unit,
     onClearHistory: () -> Unit,
     onResetPreferences: () -> Unit,
+    onSignInGoogle: () -> Unit = {},
+    onSignOutGoogle: () -> Unit = {},
+    onOpenTutorial: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -165,90 +187,214 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                Text(
-                    text = "Settings",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontFamily = NexisSerifFontFamily,
-                    ),
-                    color = NexisTextPrimary,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                ) {
+                    Surface(
+                        onClick = onBack,
+                        shape = CircleShape,
+                        color = NexisSurfaceHigh.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, extras.borderColor),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(48.dp)
+                            .testTag("settings_back_button"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                tint = NexisTextPrimary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Settings",
+                            style = MaterialTheme.typography.headlineLarge.copy(
+                                fontFamily = NexisSerifFontFamily,
+                            ),
+                            color = NexisTextPrimary,
+                        )
+                        Text(
+                            text = "Personalize your hat, voice, snow & account",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NexisTextMuted,
+                        )
+                    }
+                }
             }
 
             item {
-                ProfileSectionCard(title = "Account & Access") {
+                val isSignedIn = !signedInEmail.isNullOrBlank()
+                val isOwner = signedInEmail.equals("uwainporter341@gmail.com", ignoreCase = true)
+                ProfileSectionCard(title = "Google Account Sign-In & Tutorial") {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = NexisSurfaceHigh,
+                        border = BorderStroke(1.dp, if (isSignedIn) NexisOrangeCore.copy(alpha = 0.4f) else extras.borderColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_google_signin_card"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AccountCircle,
+                                    contentDescription = null,
+                                    tint = if (isSignedIn) NexisOrangeCore else NexisTextSecondary,
+                                    modifier = Modifier.size(30.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when {
+                                            isOwner -> "${signedInDisplayName?.ifBlank { "Owner" }} (Owner)"
+                                            isSignedIn -> signedInDisplayName?.ifBlank { "Google Account Signed In" }.orEmpty()
+                                            else -> "Guest Mode (${settings.guestMessagesSent} messages sent)"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = NexisTextPrimary,
+                                    )
+                                    Text(
+                                        text = if (isSignedIn) signedInEmail.orEmpty() else "Sign in anytime with Google",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = NexisTextSecondary,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Privacy promise: Zarb-AI only accesses your Google account name so it knows who you are — it never reads Gmail, Drive, Calendar, or anything else.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NexisTextSecondary,
+                            )
+                            if (isOwner) {
+                                Text(
+                                    text = "Verified Owner Recognized: uwainporter341@gmail.com · TikTok: MuffinBytes",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NexisOrangeBright,
+                                )
+                            }
+                            if (!isSignedIn) {
+                                Button(
+                                    onClick = onSignInGoogle,
+                                    colors = ButtonDefaults.buttonColors(containerColor = NexisOrangeCore, contentColor = NexisFrostWhite),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_google_signin_button"),
+                                ) {
+                                    Text("Sign in with Google", fontWeight = FontWeight.SemiBold)
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = onSignOutGoogle,
+                                    border = BorderStroke(1.dp, NexisError.copy(alpha = 0.5f)),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_google_signout_button"),
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = NexisError, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.size(6.dp))
+                                    Text("Sign out of Google", color = NexisError, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+
+                    SectionHairline()
+                    ProfileActionRow(
+                        icon = Icons.AutoMirrored.Filled.HelpOutline,
+                        title = "Interactive Feature Tutorial",
+                        subtitle = "Learn about the Christmas Moon, 4s 3D Ice Bar, MAKI V2, Weather & Google Privacy",
+                        onClick = onOpenTutorial,
+                        testTag = "settings_open_tutorial_button",
+                    )
+
+                    SectionHairline()
                     ProfileActionRow(
                         icon = Icons.Filled.AutoAwesome,
                         title = settings.displayName,
-                        subtitle = "${settings.accountHandle} · ∞ Unlimited Access",
+                        subtitle = if (hasUnlimitedPlan) {
+                            "${settings.accountHandle} · Unlimited Preview"
+                        } else {
+                            "${settings.accountHandle} · ${settings.sentencesUsedToday} / $FREE_DAILY_SENTENCE_LIMIT free sentences (resets 12 AM)"
+                        },
                         onClick = onOpenProfile,
                         testTag = "settings_open_profile_row",
                     )
                 }
             }
 
-            // Visual Studio: Planet / Star, Background & VFX customization
+            // Christmas Hat Studio: Fixed Full Christmas Moon, ONLY the hat style, crown color & fur trim change
             item {
-                ProfileSectionCard(title = "Visual Studio · Planets & Sky") {
-                    // Live mini preview stage
-                    var previewBlackHole by remember { mutableStateOf(false) }
+                val tilt by rememberDeviceGravityTilt(enabled = !settings.reducedMotion)
+                ProfileSectionCard(title = "Christmas Hat Studio") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(176.dp)
+                            .height(194.dp)
                             .clip(RoundedCornerShape(22.dp))
                             .border(
                                 width = 1.dp,
-                                color = settings.orbStyle.accentColor.copy(alpha = 0.45f),
+                                color = settings.effectiveTopColor.copy(alpha = 0.45f),
                                 shape = RoundedCornerShape(22.dp),
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
                         LunarSpaceBackdrop(
                             energy = 0.14f,
-                            scrimAlpha = 0.12f,
+                            scrimAlpha = 0.08f,
                             showMeteors = true,
-                            forceBlackHole = previewBlackHole,
                             modifier = Modifier.fillMaxSize(),
                         )
-                        NexisOrb(
-                            phase = VoicePhase.IDLE,
-                            overrideStyle = settings.orbStyle,
-                            modifier = Modifier
-                                .padding(bottom = 18.dp)
-                                .size(112.dp),
+                        ChristmasMoonArtwork(
+                            size = 148.dp,
+                            hatStyle = settings.orbStyle,
+                            accentColor = settings.effectiveTopColor,
+                            haloColor = settings.effectiveCupColor,
+                            tiltDegrees = tilt.tiltAngleDeg,
+                            energy = 0.16f,
+                            modifier = Modifier.padding(bottom = 14.dp),
                         )
-                        if (settings.backdropTheme == LunarBackdropTheme.CHRISTMAS_GALAXIES) {
-                            Surface(
-                                onClick = { previewBlackHole = !previewBlackHole },
-                                shape = RoundedCornerShape(50),
-                                color = if (previewBlackHole) Color(0xCCFFB74D) else Color.Black.copy(alpha = 0.56f),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.32f)),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(10.dp)
-                                    .testTag("settings_preview_blackhole_toggle"),
-                            ) {
-                                Text(
-                                    text = if (previewBlackHole) "Galaxies View" else "Preview Black Hole",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (previewBlackHole) Color.Black else NexisTextPrimary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                )
-                            }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color(0xFF0F172A).copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp),
+                        ) {
+                            Text(
+                                text = "Moon Fixed · Hat Only",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
                         }
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color.Black.copy(alpha = 0.56f),
-                            border = BorderStroke(1.dp, settings.orbStyle.accentColor.copy(alpha = 0.40f)),
+                            color = Color(0xFF0F172A).copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, settings.effectiveTopColor.copy(alpha = 0.55f)),
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = 10.dp),
                         ) {
                             Text(
-                                text = "${settings.orbStyle.emoji} ${settings.orbStyle.label}  ·  ${settings.backdropTheme.label}  ·  ${settings.vfxPreset.label}",
+                                text = "${settings.orbStyle.emoji} ${settings.orbStyle.label}  ·  ${settings.backdropTheme.label}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = NexisTextPrimary,
+                                color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -258,10 +404,16 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "Centerpiece Star or Planet",
+                        text = "Christmas Hat Style",
                         style = MaterialTheme.typography.titleMedium,
                         color = NexisTextPrimary,
                         modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    Text(
+                        text = settings.orbStyle.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NexisTextMuted,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     LazyRow(
@@ -272,12 +424,14 @@ fun SettingsScreen(
                             Surface(
                                 onClick = { onSelectOrbStyle(style) },
                                 shape = RoundedCornerShape(18.dp),
-                                color = if (selected) style.accentColor.copy(alpha = 0.18f) else NexisSurfaceElevated,
+                                color = if (selected) style.accentColor.copy(alpha = 0.16f) else NexisSurfaceElevated,
                                 border = BorderStroke(
                                     width = if (selected) 1.5.dp else 1.dp,
                                     color = if (selected) style.accentColor else extras.borderColor,
                                 ),
-                                modifier = Modifier.testTag("settings_orb_${style.id}"),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("settings_hat_${style.id}"),
                             ) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -297,8 +451,32 @@ fun SettingsScreen(
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
+                    WinterColorPickerSection(
+                        title = "Christmas Hat Color",
+                        currentColor = settings.effectiveTopColor,
+                        hasCustomColor = settings.customTopColorArgb != 0,
+                        swatches = WinterMoonSwatches.map { it.label to it.color },
+                        defaultSaturation = 0.80f,
+                        defaultValue = 0.85f,
+                        testPrefix = "top",
+                        onColorPicked = onSelectTopColor,
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    WinterColorPickerSection(
+                        title = "Hat Fur, Cuff & Trim Color",
+                        currentColor = settings.effectiveCupColor,
+                        hasCustomColor = settings.customCupColorArgb != 0,
+                        swatches = WinterTrimSwatches.map { it.label to it.color },
+                        defaultSaturation = 0.35f,
+                        defaultValue = 0.96f,
+                        testPrefix = "cup",
+                        onColorPicked = onSelectCupColor,
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "Sky & Background",
+                        text = "Dark-White Frosted Backdrop",
                         style = MaterialTheme.typography.titleMedium,
                         color = NexisTextPrimary,
                         modifier = Modifier.padding(horizontal = 4.dp),
@@ -317,7 +495,9 @@ fun SettingsScreen(
                                     width = if (selected) 1.5.dp else 1.dp,
                                     color = if (selected) NexisOrange else extras.borderColor,
                                 ),
-                                modifier = Modifier.testTag("settings_backdrop_${theme.id}"),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("settings_backdrop_${theme.id}"),
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -333,7 +513,7 @@ fun SettingsScreen(
                                                     listOf(theme.previewTop, theme.previewBottom),
                                                 ),
                                             )
-                                            .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+                                            .border(1.dp, Color.Black.copy(alpha = 0.18f), CircleShape),
                                     )
                                     Text(
                                         text = "${theme.emoji} ${theme.label}",
@@ -348,7 +528,7 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "Live VFX Effect",
+                        text = "Snowflakes & Frost VFX (Tilt-Reactive)",
                         style = MaterialTheme.typography.titleMedium,
                         color = NexisTextPrimary,
                         modifier = Modifier.padding(horizontal = 4.dp),
@@ -362,7 +542,9 @@ fun SettingsScreen(
                                 label = "${preset.emoji} ${preset.label}",
                                 selected = preset == settings.vfxPreset,
                                 onClick = { onSelectVfxPreset(preset) },
-                                modifier = Modifier.testTag("settings_vfx_${preset.id}"),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("settings_vfx_${preset.id}"),
                             )
                         }
                     }
@@ -386,7 +568,7 @@ fun SettingsScreen(
                         NexisModel.entries.forEach { model ->
                             val selected = model == settings.selectedModel
                             SelectablePill(
-                                label = model.shortName,
+                                label = model.resolvedShortName(hasUnlimitedPlan),
                                 selected = selected,
                                 onClick = { onSelectModel(model) },
                                 modifier = Modifier
@@ -398,7 +580,7 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "Lunar Response Style",
+                        text = "Zarb-AI Response Style",
                         style = MaterialTheme.typography.titleMedium,
                         color = NexisTextPrimary,
                         modifier = Modifier.padding(horizontal = 4.dp),
@@ -430,9 +612,19 @@ fun SettingsScreen(
 
                     SectionHairline()
                     ProfileSwitchRow(
+                        icon = Icons.Filled.Shield,
+                        title = "Unfiltered AI (Can Say Anything)",
+                        subtitle = "No content filter — Zarb-AI speaks directly without refusals",
+                        checked = !settings.safeContentGuardrails,
+                        onCheckedChange = { unfiltered -> onToggleSafeGuardrails(!unfiltered) },
+                        testTag = "settings_unfiltered_toggle",
+                    )
+
+                    SectionHairline()
+                    ProfileSwitchRow(
                         icon = Icons.Filled.Stream,
-                        title = "Streaming Text",
-                        subtitle = "Reveal Lunar's response word by word",
+                        title = "Ultra-Fast Streaming Text",
+                        subtitle = "Reveal Zarb-AI's replies faster than ChatGPT",
                         checked = settings.streamingEnabled,
                         onCheckedChange = onToggleStreaming,
                         testTag = "settings_streaming_toggle",
@@ -445,7 +637,7 @@ fun SettingsScreen(
                 ProfileSectionCard(title = "Voice Assistant") {
                     ProfileSwitchRow(
                         icon = Icons.Filled.Mic,
-                        title = "\"Hey Lunar\" Hands-Free",
+                        title = "\"Hey Zarb\" Hands-Free",
                         subtitle = if (wakeWordState.isActive) {
                             "Active · ${wakeWordState.statusText}"
                         } else {
@@ -476,7 +668,7 @@ fun SettingsScreen(
                     ProfileSwitchRow(
                         icon = Icons.Filled.RecordVoiceOver,
                         title = "Auto-Speak Replies",
-                        subtitle = "Read Lunar's answers aloud with natural warm TTS",
+                        subtitle = "Read Zarb-AI's answers aloud with natural warm TTS",
                         checked = settings.autoSpeakVoiceReplies,
                         onCheckedChange = onToggleAutoSpeak,
                         testTag = "settings_autospeak_toggle",
@@ -714,22 +906,22 @@ fun SettingsScreen(
                 }
             }
 
-            // About Lunar
+            // About Zarb-AI
             item {
-                ProfileSectionCard(title = "About Lunar") {
-                    AboutInfoRow("App", "Lunar-The Next Gen AI")
+                ProfileSectionCard(title = "About Zarb-AI") {
+                    AboutInfoRow("App", "Zarb-AI")
                     SectionHairline()
-                    AboutInfoRow("Creator", "MuffinBytes")
+                    AboutInfoRow("Edition", "The Better Version Of Lunar")
                     SectionHairline()
-                    AboutInfoRow("Version", "1.0.0")
+                    AboutInfoRow("Owner / Creator", "MuffinBytes · uwainporter341@gmail.com")
                     SectionHairline()
-                    AboutInfoRow("AI Engine", "Firebase AI Logic · Active")
+                    AboutInfoRow("AI Engine", "MAKI V2 & Zarb Swift (Firebase AI)")
                     SectionHairline()
                     AboutInfoRow("Typography", "Lora Serif · JetBrains Mono")
                     SectionHairline()
                     AboutInfoRow("Platform Modes", "Android Adaptive + Desktop Chrome")
                     SectionHairline()
-                    AboutInfoRow("Palette", "OLED Black & Dynamic World Accent")
+                    AboutInfoRow("Theme", "Dark-White Frosted Christmas")
                 }
             }
 
@@ -856,5 +1048,109 @@ private fun AboutInfoRow(label: String, value: String) {
     ) {
         Text(text = label, style = MaterialTheme.typography.bodyMedium, color = NexisTextSecondary)
         Text(text = value, style = MaterialTheme.typography.labelLarge, color = NexisTextPrimary)
+    }
+}
+
+@Composable
+private fun WinterColorPickerSection(
+    title: String,
+    currentColor: Color,
+    hasCustomColor: Boolean,
+    swatches: List<Pair<String, Color>>,
+    defaultSaturation: Float,
+    defaultValue: Float,
+    testPrefix: String,
+    onColorPicked: (Int) -> Unit,
+) {
+    val hsvInit = remember(currentColor) {
+        FloatArray(3).also { android.graphics.Color.colorToHSV(currentColor.toArgb(), it) }
+    }
+    var hue by remember(currentColor) { mutableFloatStateOf(hsvInit[0]) }
+    val extras = LocalNexisVisualExtras.current
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium, color = NexisTextPrimary)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(currentColor)
+                        .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+                )
+                if (hasCustomColor) {
+                    TextButton(
+                        onClick = { onColorPicked(0) },
+                        modifier = Modifier.testTag("settings_${testPrefix}_color_reset"),
+                    ) {
+                        Text("Reset", color = NexisOrangeBright)
+                    }
+                }
+            }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(swatches.size) { idx ->
+                val (label, swatchColor) = swatches[idx]
+                val selected = abs(swatchColor.toArgb() - currentColor.toArgb()) == 0
+                Surface(
+                    onClick = { onColorPicked(swatchColor.toArgb()) },
+                    shape = CircleShape,
+                    color = swatchColor.copy(alpha = 0.22f),
+                    border = BorderStroke(
+                        width = if (selected) 2.5.dp else 1.dp,
+                        color = if (selected) Color.White else extras.borderColor,
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(48.dp)
+                        .testTag("settings_${testPrefix}_swatch_$idx"),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor)
+                                .border(1.5.dp, if (selected) Color.White else Color.Black.copy(alpha = 0.3f), CircleShape),
+                        )
+                        androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(0.dp))
+                    }
+                }
+                if (selected) {
+                    // Selected swatch cue handled by border; reference label cleanly
+                    androidx.compose.runtime.SideEffect { val _unused = label }
+                }
+            }
+        }
+        Slider(
+            value = hue,
+            onValueChange = { newHue ->
+                hue = newHue
+                val argb = android.graphics.Color.HSVToColor(floatArrayOf(newHue, defaultSaturation, defaultValue))
+                onColorPicked(argb)
+            },
+            valueRange = 0f..360f,
+            colors = SliderDefaults.colors(
+                thumbColor = currentColor,
+                activeTrackColor = currentColor,
+                inactiveTrackColor = NexisSurfaceHigh,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_${testPrefix}_hue_slider"),
+        )
     }
 }

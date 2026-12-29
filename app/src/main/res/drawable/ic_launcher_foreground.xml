@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/lunar_l_icon_fg"
+        android:drawable="@drawable/img_mii_logo"
         android:gravity="center" />
 </layer-list>

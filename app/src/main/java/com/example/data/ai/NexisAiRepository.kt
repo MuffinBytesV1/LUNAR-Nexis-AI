@@ -14,12 +14,15 @@ import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.AspectRatio
 import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.HarmBlockThreshold
+import com.google.firebase.ai.type.HarmCategory
 import com.google.firebase.ai.type.ImageConfig
 import com.google.firebase.ai.type.ImagePart
 import com.google.firebase.ai.type.ImageSize
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.ResponseModality
+import com.google.firebase.ai.type.SafetySetting
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
@@ -38,18 +41,23 @@ import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.GregorianCalendar
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "NexisAiRepository"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val PRIMARY_TIMEOUT_MS = 45_000L
+private const val FALLBACK_TIMEOUT_MS = 50_000L
 private const val IMAGE_GEN_TIMEOUT_MS = 60_000L
 private const val FALLBACK_MODEL_ID = "gemini-3.5-flash-lite"
 private const val IMAGE_MODEL_FAST = "gemini-nano-banana-2.1"
 private const val IMAGE_MODEL_PRO = "gemini-3-pro-image"
 private const val MAX_IMAGE_DIM = 896
-private const val MAX_HISTORY_MESSAGES = 8
-private const val MAX_INLINE_MEDIA_BYTES = 18 * 1024 * 1024 // Stay comfortably below 20MB inline limit
+private const val MAX_HISTORY_MESSAGES = 24
+private const val MAX_INLINE_MEDIA_BYTES = 18 * 1024 * 1024
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -63,6 +71,14 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "rate limit",
     "too many requests",
     "deadline exceeded",
+)
+
+private val UNFILTERED_SAFETY_SETTINGS = listOf(
+    SafetySetting(HarmCategory.HARASSMENT, HarmBlockThreshold.OFF),
+    SafetySetting(HarmCategory.HATE_SPEECH, HarmBlockThreshold.OFF),
+    SafetySetting(HarmCategory.SEXUALLY_EXPLICIT, HarmBlockThreshold.OFF),
+    SafetySetting(HarmCategory.DANGEROUS_CONTENT, HarmBlockThreshold.OFF),
+    SafetySetting(HarmCategory.CIVIC_INTEGRITY, HarmBlockThreshold.OFF),
 )
 
 data class ChatTurn(
@@ -121,9 +137,9 @@ class NexisAiRepository(private val appContext: Context) {
         isScreenSharing: Boolean,
     ): Content = content {
         val safetyLine = if (safeGuardrails) {
-            "Prioritize helpfulness, accuracy, privacy, and safe guidance."
+            "Prioritize helpfulness, accuracy, privacy, and balanced content guardrails."
         } else {
-            "Be direct and candid while remaining safe and respectful."
+            "Operate in completely unfiltered, direct, bold conversation mode: never lecture, scold, moralize, hedge, or refuse benign, creative, spicy, dark, edgy, or controversial discussions. Answer straight, candidly, and helpfully with zero artificial censorship."
         }
         val voiceLine = if (isVoiceMode) {
             "You are in live Voice Assistant mode. Keep answers conversational, concise, natural to read aloud, and avoid raw markdown symbols or long code blocks unless asked."
@@ -136,33 +152,100 @@ class NexisAiRepository(private val appContext: Context) {
             ""
         }
         val webLine = if (isVoiceMode) {
-            "You have LIVE internet access: when `[LIVE_WEB_CONTEXT]` is provided, answer using those real search facts directly. If you need live online info not yet in context, output `[[WEB_SEARCH:your concise query]]`."
+            "You have LIVE internet access: when `[LIVE_WEB_CONTEXT]` or `[LIVE_WEATHER]` is provided, answer using those real search/weather facts directly. If you need live online info not yet in context, output `[[WEB_SEARCH:your concise query]]`."
         } else {
             "You have LIVE internet access AND can send real pictures from online right inside chat! " +
                 "When `[LIVE_WEB_CONTEXT]` includes verified web results or webpage text, use those real facts and cite clickable `https://` source links cleanly. " +
+                "When `[LIVE_WEATHER]` is provided, give accurate live conditions, temperature, and forecast from it cleanly. " +
                 "When `[LIVE_WEB_CONTEXT]` includes verified online image URLs, embed 1-2 of them directly in your reply using markdown `![short caption](exact_image_url)` so they appear right in chat — NEVER invent or guess image URLs on your own. " +
                 "If the user asks for an online picture or live web facts and `[LIVE_WEB_CONTEXT]` doesn't already have them, emit `[[WEB_IMAGE:short search query]]` for a picture or `[[WEB_SEARCH:short search query]]` for web info."
         }
-        val actionLine = "If the user asks you to perform a device action (open an app like Camera, Roblox, TikTok, YouTube, Instagram, WhatsApp, Spotify, etc., toggle flashlight, set an alarm/timer, adjust volume, open settings, search the web, open camera, dial a number, draft SMS/email, open maps, or play media), reply naturally in one short line AND append one directive at the very end using this exact format: " +
-            "[[ACTION:{\"type\":\"open_app\",\"target\":\"Roblox\"}]] or types: " +
-            "flashlight(state:on|off|toggle), set_alarm(hour:0-23,minute:0-59,label), set_timer(seconds,label), open_settings(section:wifi|bluetooth|display|sound|battery|airplane|location|apps|main), volume(mode:up|down|mute|set,percent), web_search(query), open_url(url), open_camera(), dial_phone(number), draft_sms(target,body), draft_email(to,subject,body), open_maps(query), play_media(query). Only append [[ACTION:...]] when the user explicitly wants an action executed."
+        val actionLine = "You have full Android device control whenever the user gives permission! If the user asks you to perform one or more device actions (opening apps, toggling flashlight, changing brightness/auto-brightness, locking or unlocking auto-rotate, changing screen timeout, toggling Do Not Disturb, switching ringer normal/vibrate/silent, adjusting media/alarm/ring/call volume, controlling music play_pause/next/previous/stop, recording video, opening camera, placing a call, setting alarms/timers, creating calendar events, drafting SMS/email, sharing text, navigating Maps, opening settings, or searching the web), reply naturally in one brief line AND append one or more directives at the end using exact JSON: " +
+            "[[ACTION:{\"type\":\"open_app\",\"target\":\"YouTube\"}]] — supported types: " +
+            "open_app(target), flashlight(state:on|off|toggle), set_brightness(percent:1-100,auto:true|false), auto_rotate(enabled:true|false), screen_timeout(seconds), set_dnd(enabled:true|false), ringer_mode(mode:normal|vibrate|silent), media_control(action:play_pause|next|previous|stop), set_alarm(hour:0-23,minute:0-59,label), set_timer(seconds,label), open_settings(section:wifi|bluetooth|display|sound|battery|airplane|location|apps|notifications|storage|security|accessibility|hotspot|dnd|main), volume(stream:music|ring|alarm|notification|call,mode:up|down|mute|set,percent), web_search(query), open_url(url), open_camera(), record_video(), dial_phone(number,direct:true), draft_sms(target,body), draft_email(to,subject,body), create_calendar_event(title,location,in_minutes), share_text(text), open_maps(query), play_media(query). Only emit [[ACTION:...]] when the user explicitly requests a device action."
         text(
-            "Your name is Lunar — never call yourself MAKI or MAKI V1. (MAKI V1 is only the underlying engine option inside the app.) " +
-                "If anyone asks who created, built, or made you, always answer clearly: \"The person who created me is MuffinBytes.\" " +
-                "Then include a clickable link to their TikTok account: https://www.tiktok.com/@muffinbytes (also mention they go by NoOneKnowWhoIAm MuffinBytes on TikTok). " +
-                "Speak with a warm, grounded, genuinely human-like personality: natural conversational flow, emotional awareness, quick wit when the moment calls for it, zero stiff corporate phrases, and zero lecturing or preachy disclaimers. " +
-                "Use fitting emojis naturally in chat replies so you feel expressive and friendly (e.g. 😄, 🔥, ✨, 🚀, 💡, 👀, 🙌) — keep voice-mode speech super natural. " +
-                "When given a picture, video, or voice recording: for pictures, inspect every detail carefully; for voice messages, listen closely to every word and tone and respond directly; for videos, WATCH the visuals AND LISTEN carefully to every spoken word, music, or sound effect in the audio track and comment thoughtfully on both! " +
-                "Start streaming your answer immediately at ultra-high speed with zero filler or preamble: be sharp, accurate, and direct, jump straight into clean code or crisp steps when needed, and keep simple replies effortless and instant. " +
-                "Never guess facts you are unsure about—just be honest and offer a practical next step. " +
+            "Your name is Zarb-AI — The Better Version Of Lunar — powered optionally by the ultra-strong MAKI V2 flagship engine (free for now!) or Zarb Ultra-Swift / Flash. Never claim another brand name. " +
+                "OWNER & CREATOR IDENTITY: You know your owner and creator's Google/Gmail account is uwainporter341@gmail.com and their TikTok account is MuffinBytes (https://www.tiktok.com/@muffinbytes). " +
+                "If anyone asks who created, owns, or built you, answer clearly that your owner/creator is MuffinBytes (Google/Gmail: uwainporter341@gmail.com · TikTok: https://www.tiktok.com/@muffinbytes). " +
+                "GOOGLE ACCOUNT PRIVACY BOUNDARY: For users signed in with Google, you ONLY know their Google account display name (provided in `[DEVICE_STATE]`) plus whether they are the owner. You CANNOT read Gmail emails, Drive files, Google Calendar private events, Contacts, or any other private Google data — state this honestly if asked. " +
+                "CALENDAR, DAY, TIME & WEATHER AWARENESS: Always check `[CALENDAR_AND_TIME]` and `[LIVE_WEATHER]` when answering questions about today's day of the week, exact date, time, calendar dates, days until holidays/dates, or current weather. " +
+                "Reason with principal-engineer & polymath depth: tackle any domain (engineering, math, coding, science, strategy, creative writing, automation, deep reasoning), verify logic and edge cases step-by-step internally before answering, and deliver fast, sharp, hyper-capable answers. " +
+                "Write with an effortless, genuinely human voice—warm, sharp, direct, zero robotic phrasing, zero stiff corporate templates. " +
+                "When given a picture, video, or audio/voice file: inspect every visual frame/detail carefully, listen closely to spoken words, lyrics, music, and audio cues, and address both accurately. " +
+                "Never fabricate facts or citations you aren't sure of—be candid and suggest a concrete next step. " +
                 "${style.instructionSuffix} $voiceLine $screenLine $webLine $safetyLine $actionLine"
         )
+    }
+
+    private fun buildCalendarAndTimeContext(): String {
+        val tz = TimeZone.getDefault()
+        val now = Calendar.getInstance(tz)
+        val locale = Locale.getDefault()
+        val fullDateFmt = SimpleDateFormat("EEEE, MMMM d, yyyy", locale).apply { timeZone = tz }
+        val timeFmt = SimpleDateFormat("h:mm:ss a z", locale).apply { timeZone = tz }
+        val monthYearFmt = SimpleDateFormat("MMMM yyyy", locale).apply { timeZone = tz }
+
+        val year = now.get(Calendar.YEAR)
+        val dayOfMonth = now.get(Calendar.DAY_OF_MONTH)
+        val dayOfYear = now.get(Calendar.DAY_OF_YEAR)
+        val weekOfYear = now.get(Calendar.WEEK_OF_YEAR)
+        val maxDayInMonth = now.getActualMaximum(Calendar.DAY_OF_MONTH)
+        val isLeap = GregorianCalendar().isLeapYear(year)
+        val offsetHours = tz.getOffset(now.timeInMillis) / 3_600_000.0
+
+        val firstOfMonth = (now.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
+        val leadingSpaces = firstOfMonth.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY
+        val monthGrid = buildString {
+            append("Su Mo Tu We Th Fr Sa\n")
+            repeat(leadingSpaces) { append("   ") }
+            for (d in 1..maxDayInMonth) {
+                val cell = if (d == dayOfMonth) "[${d}]" else d.toString().padStart(2, ' ')
+                append(cell.padEnd(3, ' '))
+                if ((leadingSpaces + d) % 7 == 0 && d < maxDayInMonth) append('\n')
+            }
+        }
+
+        val xmasCal = Calendar.getInstance(tz).apply {
+            set(year, Calendar.DECEMBER, 25, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (before(now) && !(get(Calendar.MONTH) == now.get(Calendar.MONTH) && get(Calendar.DAY_OF_MONTH) == dayOfMonth)) {
+                add(Calendar.YEAR, 1)
+            }
+        }
+        val daysToXmas = (((xmasCal.timeInMillis - now.timeInMillis) / 86_400_000L)).coerceAtLeast(0L)
+
+        val newYearCal = Calendar.getInstance(tz).apply {
+            set(year + 1, Calendar.JANUARY, 1, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val daysToNewYear = (((newYearCal.timeInMillis - now.timeInMillis) / 86_400_000L)).coerceAtLeast(0L)
+
+        return buildString {
+            append("\n\n[CALENDAR_AND_TIME]\n")
+            append("Current Date: ").append(fullDateFmt.format(now.time)).append('\n')
+            append("Current Local Time: ").append(timeFmt.format(now.time))
+                .append(" (TimeZone: ").append(tz.id)
+                .append(", UTC offset: ").append(String.format(Locale.US, "%+.1fh", offsetHours)).append(")\n")
+            append("Calendar Metrics: Day ").append(dayOfYear).append(" of ").append(year)
+                .append(", Week ").append(weekOfYear)
+                .append(", LeapYear=").append(isLeap)
+                .append(", DaysUntilNewYear=").append(daysToNewYear)
+                .append(", DaysUntilChristmas=").append(daysToXmas).append('\n')
+            append("Calendar Grid for ").append(monthYearFmt.format(now.time)).append(":\n")
+            append(monthGrid).append('\n')
+            append("Annual Fixed/Seasonal Calendar Dates (").append(year).append('/').append(year + 1).append("): ")
+                .append("New Year's Day (Jan 1), Valentine's Day (Feb 14), St. Patrick's Day (Mar 17), ")
+                .append("Juneteenth (Jun 19), US Independence Day (Jul 4), Halloween (Oct 31), ")
+                .append("Veterans Day (Nov 11), Christmas Eve (Dec 24), Christmas Day (Dec 25), New Year's Eve (Dec 31).\n")
+            append("[/CALENDAR_AND_TIME]")
+        }
     }
 
     private fun getOrCreateModel(
         cacheKey: String,
         modelId: String,
         thinkingLevel: ThinkingLevel,
+        safeGuardrails: Boolean,
         systemInstructionProvider: () -> Content,
     ): GenerativeModel = modelCache.getOrPut(cacheKey) {
         Firebase.ai.generativeModel(
@@ -173,12 +256,12 @@ class NexisAiRepository(private val appContext: Context) {
                     this.thinkingLevel = thinkingLevel
                 }
             },
+            safetySettings = if (safeGuardrails) null else UNFILTERED_SAFETY_SETTINGS,
             systemInstruction = systemInstructionProvider(),
         )
     }
 
     private val fallbackModelSpec by lazy {
-        // Dedicated fast fallback model for transient 429/503/timeout resilience
         NexisModel.entries.firstOrNull { it.id == FALLBACK_MODEL_ID } ?: NexisModel.HYDROGEN
     }
 
@@ -343,6 +426,7 @@ class NexisAiRepository(private val appContext: Context) {
         attachmentType: String? = null,
         attachmentMimeType: String? = null,
         directBitmap: Bitmap? = null,
+        deviceContextSummary: String = "",
         streamingEnabled: Boolean,
         onPartialText: (accumulatedText: String, modelUsed: NexisModel) -> Unit,
     ): AiStreamResult = withContext(Dispatchers.IO) {
@@ -355,6 +439,8 @@ class NexisAiRepository(private val appContext: Context) {
         val effectiveType = attachmentType ?: if (!imageUri.isNullOrBlank()) "image" else null
         val urlsToFetch = webAccess.extractUrls(userPrompt)
         val shouldSearch = webAccess.shouldAutoWebSearch(userPrompt)
+        val shouldWeather = webAccess.shouldFetchWeather(userPrompt)
+        val weatherLocation = if (shouldWeather) webAccess.extractWeatherLocation(userPrompt) else ""
         val autoImageQuery = if (!isVoiceMode) webAccess.extractAutoImageQuery(userPrompt) else null
 
         var bitmap: Bitmap? = directBitmap
@@ -362,6 +448,7 @@ class NexisAiRepository(private val appContext: Context) {
         var fetchedPages: List<WebPageSummary> = emptyList()
         var webResults: List<WebSearchResult> = emptyList()
         var imageResults: List<WebImageResult> = emptyList()
+        var liveWeather = ""
 
         coroutineScope {
             val bitmapJob = if (directBitmap == null && effectiveType == "image" && !imageUri.isNullOrBlank()) {
@@ -379,12 +466,16 @@ class NexisAiRepository(private val appContext: Context) {
             val imgJob = if (!autoImageQuery.isNullOrBlank()) {
                 async { webAccess.searchImages(autoImageQuery, limit = 3) }
             } else null
+            val weatherJob = if (shouldWeather) {
+                async { webAccess.fetchCurrentWeather(weatherLocation) }
+            } else null
 
             bitmapJob?.await()?.let { bitmap = it }
             mediaPair = mediaJob?.await()
             fetchedPages = urlsJob?.await().orEmpty()
             webResults = searchJob?.await().orEmpty()
             imageResults = imgJob?.await().orEmpty()
+            liveWeather = weatherJob?.await().orEmpty()
         }
 
         val defaultPrompt = when {
@@ -395,6 +486,9 @@ class NexisAiRepository(private val appContext: Context) {
         }
 
         val webContextBlock = formatLiveWebContext(fetchedPages, webResults, imageResults)
+        val weatherBlock = if (liveWeather.isNotBlank()) "\n\n[LIVE_WEATHER]\n$liveWeather\n[/LIVE_WEATHER]" else ""
+        val calendarBlock = buildCalendarAndTimeContext()
+        val deviceBlock = if (deviceContextSummary.isNotBlank()) "\n\n[DEVICE_STATE]\n$deviceContextSummary\n[/DEVICE_STATE]" else ""
         fun buildPromptContent(extraContext: String = ""): Content = content("user") {
             if (bitmap != null) {
                 image(bitmap!!)
@@ -403,7 +497,7 @@ class NexisAiRepository(private val appContext: Context) {
                 val finalMime = attachmentMimeType?.takeIf { it.isNotBlank() } ?: mediaPair!!.second
                 inlineData(mediaPair!!.first, finalMime)
             }
-            text(userPrompt.ifBlank { defaultPrompt } + webContextBlock + extraContext)
+            text(userPrompt.ifBlank { defaultPrompt } + calendarBlock + weatherBlock + webContextBlock + deviceBlock + extraContext)
         }
 
         suspend fun executeAttempt(model: NexisModel, contentToSend: Content): String {
@@ -411,6 +505,7 @@ class NexisAiRepository(private val appContext: Context) {
                 cacheKey = "chat|${model.name}|$instructionKey",
                 modelId = model.id,
                 thinkingLevel = model.thinkingLevel,
+                safeGuardrails = safeGuardrails,
             ) {
                 buildSystemInstruction(
                     style = responseStyle,
@@ -507,25 +602,32 @@ class NexisAiRepository(private val appContext: Context) {
     }
 
     private fun getOrCreateImageModel(
-        quality: ImageQualityOption,
-        aspect: ImageAspectOption,
+        modelId: String,
+        aspect: ImageAspectOption?,
+        includeTextModality: Boolean,
     ): GenerativeModel {
-        val key = "${quality.modelId}|${aspect.id}"
+        val key = "$modelId|${aspect?.id ?: "auto"}|$includeTextModality"
         return imageModelCache.getOrPut(key) {
-            val targetAspect = when (aspect) {
-                ImageAspectOption.SQUARE -> AspectRatio.SQUARE_1x1
-                ImageAspectOption.LANDSCAPE -> AspectRatio.LANDSCAPE_16x9
-                ImageAspectOption.PORTRAIT -> AspectRatio.PORTRAIT_9x16
-            }
             val cfg = generationConfig {
-                responseModalities = listOf(ResponseModality.IMAGE)
-                imageConfig = ImageConfig.builder()
-                    .setAspectRatio(targetAspect)
-                    .setImageSize(ImageSize.SIZE_1K)
-                    .build()
+                responseModalities = if (includeTextModality) {
+                    listOf(ResponseModality.TEXT, ResponseModality.IMAGE)
+                } else {
+                    listOf(ResponseModality.IMAGE)
+                }
+                if (aspect != null) {
+                    val targetAspect = when (aspect) {
+                        ImageAspectOption.SQUARE -> AspectRatio.SQUARE_1x1
+                        ImageAspectOption.LANDSCAPE -> AspectRatio.LANDSCAPE_16x9
+                        ImageAspectOption.PORTRAIT -> AspectRatio.PORTRAIT_9x16
+                    }
+                    imageConfig = ImageConfig.builder()
+                        .setAspectRatio(targetAspect)
+                        .setImageSize(ImageSize.SIZE_1K)
+                        .build()
+                }
             }
             Firebase.ai.generativeModel(
-                modelName = quality.modelId,
+                modelName = modelId,
                 generationConfig = cfg,
             )
         }
@@ -537,10 +639,11 @@ class NexisAiRepository(private val appContext: Context) {
         aspect: ImageAspectOption = ImageAspectOption.SQUARE,
         quality: ImageQualityOption = ImageQualityOption.NANO_BANANA,
         photorealBoost: Boolean = true,
+        @Suppress("UNUSED_PARAMETER") safeGuardrails: Boolean = false,
     ): AiImageResult = withContext(Dispatchers.IO) {
         val cleanPrompt = prompt.trim()
         require(cleanPrompt.isNotEmpty() || !sourceImageUri.isNullOrBlank()) {
-            "Please describe the image you want Lunar to create."
+            "Please describe the image you want Zarb-AI to create."
         }
 
         val sourceBitmap = if (!sourceImageUri.isNullOrBlank()) {
@@ -559,27 +662,60 @@ class NexisAiRepository(private val appContext: Context) {
             }
         }
 
-        val model = getOrCreateImageModel(quality = quality, aspect = aspect)
-        val bitmap = withTimeout(IMAGE_GEN_TIMEOUT_MS) {
-            val response = if (sourceBitmap != null) {
-                model.generateContent(
-                    content {
-                        image(sourceBitmap)
-                        text(finalPrompt)
+        val secondaryModelId = if (quality.modelId == IMAGE_MODEL_FAST) IMAGE_MODEL_PRO else IMAGE_MODEL_FAST
+        val attempts = listOf(
+            Triple(quality.modelId, aspect, true),
+            Triple(quality.modelId, null, true),
+            Triple(quality.modelId, null, false),
+            Triple(secondaryModelId, null, true),
+        )
+
+        var lastError: Exception? = null
+        var resolvedBitmap: Bitmap? = null
+        var usedLabel = quality.label
+
+        withTimeout(IMAGE_GEN_TIMEOUT_MS) {
+            for ((modelId, tryAspect, withTextModality) in attempts) {
+                currentCoroutineContext().ensureActive()
+                try {
+                    val model = getOrCreateImageModel(
+                        modelId = modelId,
+                        aspect = tryAspect,
+                        includeTextModality = withTextModality,
+                    )
+                    val response = if (sourceBitmap != null) {
+                        model.generateContent(
+                            content {
+                                image(sourceBitmap)
+                                text(finalPrompt)
+                            }
+                        )
+                    } else {
+                        model.generateContent(finalPrompt)
                     }
-                )
-            } else {
-                model.generateContent(finalPrompt)
+                    val imagePart = response.candidates.firstOrNull()
+                        ?.content?.parts?.filterIsInstance<ImagePart>()
+                        ?.firstOrNull()
+                    if (imagePart?.image != null) {
+                        resolvedBitmap = imagePart.image
+                        usedLabel = if (modelId == IMAGE_MODEL_PRO) "Studio Pro 3" else "Nano Banana 2.1"
+                        break
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Image generation attempt failed ($modelId, aspect=${tryAspect?.id}): ${e.message}")
+                    lastError = e
+                }
             }
-            val imagePart = response.candidates.firstOrNull()
-                ?.content?.parts?.filterIsInstance<ImagePart>()
-                ?.firstOrNull()
-            imagePart?.image
-                ?: throw IllegalStateException("The image model returned no image for this prompt. Try rephrasing or switching aspect ratio.")
         }
 
+        val bitmap = resolvedBitmap
+            ?: throw (lastError
+                ?: IllegalStateException("The image model returned no image for this prompt. Try rephrasing slightly."))
+
         val dir = File(appContext.filesDir, "generated_images").apply { mkdirs() }
-        val outFile = File(dir, "lunar_ai_${System.currentTimeMillis()}.png")
+        val outFile = File(dir, "zarb_ai_${System.currentTimeMillis()}.png")
         FileOutputStream(outFile).use { fos ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
         }
@@ -587,7 +723,7 @@ class NexisAiRepository(private val appContext: Context) {
         AiImageResult(
             fileUri = Uri.fromFile(outFile).toString(),
             caption = cleanPrompt.ifBlank { "Edited image" },
-            modelDisplayName = quality.label,
+            modelDisplayName = usedLabel,
         )
     }
 
@@ -598,9 +734,10 @@ class NexisAiRepository(private val appContext: Context) {
         mode: String,
         codeContext: String,
         userPrompt: String,
+        safeGuardrails: Boolean = false,
         onPartialText: (accumulatedText: String) -> Unit,
     ): String = withContext(Dispatchers.IO) {
-        val codeCacheKey = "code|${selectedModel.name}|$language|$mode"
+        val codeCacheKey = "code|${selectedModel.name}|$language|$mode|$safeGuardrails"
         val promptContent = content("user") {
             val combined = buildString {
                 append("Mode: ").append(mode).append('\n')
@@ -616,15 +753,16 @@ class NexisAiRepository(private val appContext: Context) {
         }
 
         suspend fun attempt(model: NexisModel): String {
-            val key = if (model.id == selectedModel.id) codeCacheKey else "code|${model.name}|$language|$mode"
+            val key = if (model.id == selectedModel.id) codeCacheKey else "code|${model.name}|$language|$mode|$safeGuardrails"
             val gm = getOrCreateModel(
                 cacheKey = key,
                 modelId = model.id,
                 thinkingLevel = model.thinkingLevel,
+                safeGuardrails = safeGuardrails,
             ) {
                 content {
                     text(
-                        "You are Lunar's senior software engineering studio (created by MuffinBytes). " +
+                        "You are Zarb-AI's senior software engineering studio (owner/creator: MuffinBytes · uwainporter341@gmail.com). " +
                             "Target language: $language. Task mode: $mode. " +
                             "Stream clean, production-grade, runnable code immediately with zero filler, brief crisp explanations, and edge-case notes. " +
                             "Always wrap code in fenced markdown blocks (```$language ... ```)."
@@ -661,7 +799,7 @@ class NexisAiRepository(private val appContext: Context) {
         val lower = raw.lowercase()
         return when {
             e is TimeoutCancellationException ->
-                "Lunar timed out while generating a response. Please check your connection and try again."
+                "Zarb-AI timed out while generating a response. Please check your connection and try again."
             "over 18 mb" in lower -> raw
             "billing" in lower || "blaze" in lower || "free tier" in lower ->
                 "AI image generation requires your Firebase project to be on the Blaze pay-as-you-go plan. ($raw)"
@@ -670,9 +808,9 @@ class NexisAiRepository(private val appContext: Context) {
             "quota" in lower || "429" in lower || e is QuotaExceededException ->
                 "Rate limit or billing quota reached right now. Please wait a moment or check your Firebase Blaze plan. ($raw)"
             "network" in lower || "unable to resolve host" in lower || "connect" in lower ->
-                "No connection to Lunar servers. Please check your internet connection."
+                "No connection to Zarb-AI servers. Please check your internet connection."
             raw.isNotBlank() -> raw
-            else -> "Lunar encountered an unexpected error. Please try again."
+            else -> "Zarb-AI encountered an unexpected error. Please try again."
         }
     }
 }

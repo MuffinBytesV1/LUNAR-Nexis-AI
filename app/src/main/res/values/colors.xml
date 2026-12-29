@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="nexis_black">#FF0C0A08</color>
-    <color name="nexis_charcoal">#FF181411</color>
-    <color name="nexis_orange">#FFFF8210</color>
-    <color name="nexis_orange_bright">#FFFFAC42</color>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <color name="mii_bg">#FF0D0D0F</color>
+    <color name="mii_red">#FFE53935</color>
+    <color name="mii_black">#FF000000</color>
 </resources>

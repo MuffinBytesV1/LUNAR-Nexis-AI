@@ -15,13 +15,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,7 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
@@ -41,12 +44,10 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.MarkEmailRead
-import androidx.compose.material.icons.filled.MicNone
 import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Toll
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -56,7 +57,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -90,6 +90,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,21 +98,28 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.ExportSummary
 import com.example.data.local.FeedbackEntity
+import com.example.data.preferences.FREE_DAILY_SENTENCE_LIMIT
 import com.example.data.preferences.NexisUserSettings
+import com.example.ui.components.EclipseProfileBackdrop
+import com.example.ui.components.EclipseTopHeader
+import com.example.ui.components.EclipseTouchVfxOverlay
+import com.example.ui.components.drawGlassSpecularSheen
+import com.example.ui.components.rememberVfxClockSeconds
+import com.example.ui.theme.EclipseRimCore
+import com.example.ui.theme.EclipseRimLight
 import com.example.ui.theme.LocalNexisVisualExtras
 import com.example.ui.theme.NexisBlack
+import com.example.ui.theme.NexisBorderSubtle
 import com.example.ui.theme.NexisCharcoal
 import com.example.ui.theme.NexisError
+import com.example.ui.theme.NexisFrostWhite
 import com.example.ui.theme.NexisOrange
 import com.example.ui.theme.NexisOrangeBright
 import com.example.ui.theme.NexisOrangeContainer
-import com.example.ui.theme.NexisOrangeDeep
-import com.example.ui.theme.NexisSerifFontFamily
 import com.example.ui.theme.NexisSurfaceElevated
 import com.example.ui.theme.NexisSurfaceHigh
 import com.example.ui.theme.NexisTextMuted
 import com.example.ui.theme.NexisTextPrimary
-import com.example.ui.components.LunarSpaceBackdrop
 import com.example.ui.theme.NexisTextSecondary
 import com.example.ui.viewmodel.CloudAccountUiState
 import com.example.ui.viewmodel.NexisStats
@@ -120,24 +128,20 @@ private data class FaqItem(val question: String, val answer: String)
 
 private val HelpFaqs = listOf(
     FaqItem(
-        "What is MAKI?",
-        "MAKI is the AI assistant built into Lunar. It streams live responses, reads images you attach, and converses naturally in Voice Mode.",
+        "What can Zarb-AI do?",
+        "Zarb-AI (The Better Version Of Lunar) streams ultra-fast answers, knows live day/calendar/time/weather, listens to audio, watches videos, inspects photos, creates AI images, and sends online pictures.",
     ),
     FaqItem(
-        "Which model should I choose?",
-        "MAKI V1 is Lunar's flagship intelligence for deep reasoning and peak power. Lunar Flash excels at creative synthesis, and Lunar Swift is built for instant replies.",
+        "What are MAKI V2, Flash, and Swift?",
+        "MAKI V2 is our strongest model and is Free for now! Zarb Flash balances speed and depth, and Zarb Swift streams faster than ChatGPT.",
     ),
     FaqItem(
-        "Are my chats private?",
-        "Yes. Your conversation history, feedback notes, and profile settings are stored locally on your device. You can disable history saving or clear all chats anytime.",
+        "How private is Google Sign-In?",
+        "Zarb-AI only checks your Google account name to know who you are — it cannot read your Gmail, Drive, Contacts, or Calendar.",
     ),
     FaqItem(
         "How do I export my data?",
-        "Tap Request My Data below to compile all conversations, usage statistics, and preferences into a clean JSON file you can share or copy.",
-    ),
-    FaqItem(
-        "Does Lunar require a paid subscription?",
-        "No. Lunar uses no paid subscriptions or third-party add-ons. Daily usage meters simply help you keep track of activity across models.",
+        "Tap Request My Data under Spread the Love to generate a clean JSON export of your conversations and profile.",
     ),
 )
 
@@ -150,7 +154,7 @@ fun ProfileScreen(
     signedInEmail: String? = null,
     googlePhotoUrl: String? = null,
     isAdmin: Boolean = false,
-    memberBadgeText: String = "Lunar Member · Unlimited",
+    memberBadgeText: String = "Member · Unlimited",
     usageSummaryText: String = "No app-side daily cap · ∞ turns",
     usageTileValue: String = "∞",
     feedbackEntries: List<FeedbackEntity>,
@@ -158,6 +162,9 @@ fun ProfileScreen(
     isExporting: Boolean,
     onUpdateProfile: (name: String, handle: String, email: String, bio: String) -> Unit,
     onOpenAdminConsole: () -> Unit = {},
+    onBack: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onConnectGoogle: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onToggleSafeGuardrails: (Boolean) -> Unit,
     onToggleSaveHistory: (Boolean) -> Unit,
@@ -165,6 +172,9 @@ fun ProfileScreen(
     onSetFontScale: (Float) -> Unit,
     onToggleHighContrast: (Boolean) -> Unit,
     onToggleReducedMotion: (Boolean) -> Unit,
+    onStartFreeTrial: () -> Unit = {},
+    onSubscribeProPlan: () -> Unit = {},
+    onCancelPlan: () -> Unit = {},
     onSubmitFeedback: (category: String, message: String) -> Unit,
     onClearAllConversations: () -> Unit,
     onGenerateExport: () -> Unit,
@@ -175,11 +185,12 @@ fun ProfileScreen(
     val context = LocalContext.current
     val extras = LocalNexisVisualExtras.current
 
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = Safety, 1 = Plans
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var showAccessibilitySheet by remember { mutableStateOf(false) }
     var showHelpSheet by remember { mutableStateOf(false) }
-    var showCreditsSheet by remember { mutableStateOf(false) }
+    var showPrivacySheet by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
@@ -190,69 +201,90 @@ fun ProfileScreen(
         ?: settings.accountEmail
     val effectivePhoto = googlePhotoUrl ?: syncedAccount?.photoUrl
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(NexisBlack),
-    ) {
-        LunarSpaceBackdrop(
-            energy = 0.08f,
-            scrimAlpha = 0.62f,
-            showMeteors = true,
-            modifier = Modifier.fillMaxSize(),
-        )
-        LazyColumn(
+    val previewPainter = if (LocalInspectionMode.current) {
+        painterResource(R.drawable.img_profile_avatar)
+    } else {
+        null
+    }
+
+    val sheenTime = rememberVfxClockSeconds()
+
+    EclipseTouchVfxOverlay(modifier = modifier.fillMaxSize()) {
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 680.dp)
-                .align(Alignment.TopCenter)
-                .testTag("profile_list"),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .background(NexisBlack),
         ) {
-            item {
-                Text(
-                    text = "Profile",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontFamily = NexisSerifFontFamily,
-                    ),
-                    color = NexisTextPrimary,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
+            EclipseProfileBackdrop(modifier = Modifier.fillMaxSize())
 
-            // Profile Header Card with generated editorial avatar & glowing orange ring
-            item {
-                val previewPainter = if (LocalInspectionMode.current) {
-                    painterResource(R.drawable.img_profile_avatar)
-                } else {
-                    null
-                }
-                Surface(
-                    shape = RoundedCornerShape(26.dp),
-                    color = NexisCharcoal,
-                    border = BorderStroke(1.dp, NexisOrange.copy(alpha = 0.28f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 640.dp)
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars),
+        ) {
+            // Exact top header from screenshot: `<` | "Profile" | `⚙`
+            EclipseTopHeader(
+                title = "Profile",
+                onLeadingClick = onBack,
+                leadingContentDescription = "Back to AI Assistant",
+                leadingTestTag = "profile_back_button",
+                trailingIcon = Icons.Filled.Settings,
+                onTrailingClick = onOpenSettings,
+                trailingContentDescription = "Open Settings",
+                trailingTestTag = "profile_settings_button",
+            )
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("profile_list"),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // Hero Profile Card with frosted twilight-cosmos winter gradient
+                item {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(NexisOrangeBright, NexisOrangeDeep)
-                                        )
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF152036),
+                                        Color(0xFF1D2F52),
+                                        Color(0xFF28467A),
+                                        Color(0xFF335998),
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(900f, 440f),
+                                )
+                            )
+                            .drawBehind {
+                                drawGlassSpecularSheen(
+                                    timeSec = sheenTime,
+                                    energy = 0.25f,
+                                    glowScale = extras.glowAlphaMultiplier,
+                                )
+                            }
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF3A4E74),
+                                        EclipseRimLight.copy(alpha = 0.55f),
+                                        EclipseRimCore.copy(alpha = 0.42f),
                                     )
-                                    .padding(2.dp),
+                                ),
+                                shape = RoundedCornerShape(22.dp),
+                            )
+                            .padding(horizontal = 18.dp, vertical = 18.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 AsyncImage(
                                     model = effectivePhoto ?: R.drawable.img_profile_avatar,
@@ -261,259 +293,367 @@ fun ProfileScreen(
                                     error = previewPainter,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(CircleShape),
+                                        .size(54.dp)
+                                        .clip(CircleShape)
+                                        .border(1.5.dp, Color.White.copy(alpha = 0.65f), CircleShape),
                                 )
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = settings.displayName,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 17.sp,
+                                        ),
+                                        color = Color(0xFFF8FAFC),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = effectiveEmail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFCBD5E1),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { showEditProfileDialog = true },
+                                    modifier = Modifier.testTag("edit_profile_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Edit,
+                                        contentDescription = "Edit profile",
+                                        tint = Color(0xFF93C5FD),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = settings.displayName,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = NexisTextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = settings.accountHandle,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = NexisOrangeBright,
-                                )
-                                Text(
-                                    text = effectiveEmail,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = NexisTextMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            IconButton(
-                                onClick = { showEditProfileDialog = true },
-                                modifier = Modifier.testTag("edit_profile_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Edit,
-                                    contentDescription = "Edit profile information",
-                                    tint = NexisOrangeBright,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
 
-                        if (settings.bio.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = settings.bio,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = NexisTextSecondary,
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = NexisOrangeContainer,
-                            border = BorderStroke(1.dp, NexisOrange.copy(alpha = 0.4f)),
-                        ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = NexisOrangeBright,
-                                    modifier = Modifier.size(13.dp),
+                                HeroStatColumn(
+                                    value = stats.conversationCount.toString(),
+                                    label = "Chats",
+                                    modifier = Modifier.weight(1f),
                                 )
-                                Text(
-                                    text = memberBadgeText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = NexisOrangeBright,
+                                HeroStatColumn(
+                                    value = stats.userMessageCount.toString(),
+                                    label = "Messages",
+                                    modifier = Modifier.weight(1f),
+                                )
+                                HeroStatColumn(
+                                    value = if (usageTileValue == "∞") "∞" else usageTileValue,
+                                    label = "Credits",
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
                     }
                 }
-            }
 
-            // Statistics Card
-            item {
-                ProfileSectionCard(title = "Activity & Insights") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        StatTile(
-                            label = "Chats",
-                            value = stats.conversationCount.toString(),
-                            icon = Icons.Filled.History,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatTile(
-                            label = "Messages",
-                            value = stats.userMessageCount.toString(),
-                            icon = Icons.Filled.ChatBubbleOutline,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        StatTile(
-                            label = "Voice",
-                            value = settings.voiceSessionsCount.toString(),
-                            icon = Icons.Filled.MicNone,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatTile(
-                            label = "Usage",
-                            value = usageTileValue,
-                            icon = Icons.Filled.Toll,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-
-            // Safety & Privacy Card
-            item {
-                ProfileSectionCard(title = "Safety & Privacy") {
-                    ProfileSwitchRow(
-                        icon = Icons.Filled.Shield,
-                        title = "Safe Content Guardrails",
-                        subtitle = "Keep responses balanced and responsible",
-                        checked = settings.safeContentGuardrails,
-                        onCheckedChange = onToggleSafeGuardrails,
-                        testTag = "toggle_safe_guardrails",
-                    )
-                    SectionHairline()
-                    ProfileSwitchRow(
-                        icon = Icons.Filled.History,
-                        title = "Save Chat History",
-                        subtitle = "Store conversations locally on this device",
-                        checked = settings.saveChatHistory,
-                        onCheckedChange = onToggleSaveHistory,
-                        testTag = "toggle_save_history",
-                    )
-                    SectionHairline()
-                    ProfileSwitchRow(
-                        icon = Icons.Filled.PrivacyTip,
-                        title = "Offline Voice Preference",
-                        subtitle = "Prefer on-device speech recognition",
-                        checked = settings.onDeviceVoicePrivacy,
-                        onCheckedChange = onToggleVoicePrivacy,
-                        testTag = "toggle_voice_privacy",
-                    )
-                    SectionHairline()
-                    ProfileActionRow(
-                        icon = Icons.Filled.DeleteOutline,
-                        title = "Clear All Conversations",
-                        subtitle = "${stats.conversationCount} saved threads",
-                        tint = NexisError,
-                        onClick = { showClearConfirm = true },
-                        testTag = "profile_clear_history_row",
-                    )
-                }
-            }
-
-            // Support & Account Section (every requested item is live & interactive!)
-            item {
-                ProfileSectionCard(title = "Support & Account") {
-                    ProfileActionRow(
-                        icon = Icons.Filled.Feedback,
-                        title = "Send Feedback",
-                        subtitle = if (feedbackEntries.isEmpty()) "Share thoughts with Lunar"
-                        else "${feedbackEntries.size} saved feedback note(s)",
-                        onClick = { showFeedbackDialog = true },
-                        testTag = "support_send_feedback",
-                    )
-                    SectionHairline()
-                    ProfileActionRow(
-                        icon = Icons.Filled.AccessibilityNew,
-                        title = "Accessibility Options",
-                        subtitle = "Text size, contrast & reduced motion",
-                        onClick = { showAccessibilitySheet = true },
-                        testTag = "support_accessibility",
-                    )
-                    SectionHairline()
-                    ProfileActionRow(
-                        icon = Icons.AutoMirrored.Filled.HelpOutline,
-                        title = "Help Center",
-                        subtitle = "Guides, FAQs & tips",
-                        onClick = { showHelpSheet = true },
-                        testTag = "support_help_center",
-                    )
-                    SectionHairline()
-                    ProfileActionRow(
-                        icon = Icons.Filled.Toll,
-                        title = if (usageTileValue == "∞") "Unlimited Access" else "Daily Usage Limit",
-                        subtitle = usageSummaryText,
-                        onClick = { showCreditsSheet = true },
-                        testTag = "support_my_credits",
-                    )
-                    SectionHairline()
-                    ProfileActionRow(
-                        icon = Icons.Filled.Download,
-                        title = "Request My Data",
-                        subtitle = "Export conversations & profile as JSON",
-                        onClick = {
-                            showExportSheet = true
-                            onGenerateExport()
-                        },
-                        testTag = "support_request_data",
-                    )
-                }
-            }
-
-            // Google & Gmail Account Card
-            item {
-                val syncSubtitle = when (cloudAccountState) {
-                    is CloudAccountUiState.Loading -> "Syncing Google profile..."
-                    is CloudAccountUiState.Success -> "Synced with Google · ${effectiveEmail}"
-                    is CloudAccountUiState.Error -> "Sync warning: ${cloudAccountState.message}"
-                }
-                ProfileSectionCard(title = "Google & Gmail Account") {
-                    ProfileActionRow(
-                        icon = if (cloudAccountState is CloudAccountUiState.Error) Icons.Filled.MarkEmailRead else Icons.Filled.CloudDone,
-                        title = "Connected via Google",
-                        subtitle = syncSubtitle,
-                        onClick = { showEditProfileDialog = true },
-                        testTag = "google_account_status_row",
-                    )
-                    SectionHairline()
-                    ProfileActionRow(
-                        icon = Icons.AutoMirrored.Filled.Logout,
-                        title = "Sign Out",
-                        subtitle = "Switch Google or Gmail account",
-                        tint = NexisError,
-                        onClick = { showSignOutConfirm = true },
-                        testTag = "sign_out_button",
-                    )
-                }
-            }
-
-            if (isAdmin) {
+                // Segmented Pill Tab Control ("Safety" | "Plans")
                 item {
-                    ProfileSectionCard(title = "Owner Admin") {
-                        ProfileActionRow(
-                            icon = Icons.Filled.AdminPanelSettings,
-                            title = "Admin Console",
-                            subtitle = "Ban, kick, usage limits, Give All & slash commands",
-                            onClick = onOpenAdminConsole,
-                            testTag = "open_admin_console_button",
-                        )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = NexisCharcoal,
+                        border = BorderStroke(1.dp, NexisBorderSubtle),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                        ) {
+                            listOf("Safety", "Plans").forEachIndexed { idx, label ->
+                                val selected = activeTab == idx
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (selected) NexisOrange else Color.Transparent)
+                                        .clickable { activeTab = idx }
+                                        .padding(vertical = 10.dp)
+                                        .testTag("profile_tab_${label.lowercase()}"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        ),
+                                        color = if (selected) NexisFrostWhite else NexisTextSecondary,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-            }
 
-            item { Spacer(modifier = Modifier.height(14.dp)) }
+                if (activeTab == 0) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = NexisCharcoal,
+                            border = BorderStroke(1.dp, NexisBorderSubtle),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "Support",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = NexisTextMuted,
+                                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                                )
+                                ScreenshotListRow(
+                                    icon = Icons.Filled.Feedback,
+                                    title = "Send Feedback",
+                                    onClick = { showFeedbackDialog = true },
+                                    testTag = "support_send_feedback",
+                                )
+                                ScreenshotListRow(
+                                    icon = Icons.Filled.AccessibilityNew,
+                                    title = "Accessibility Discounts",
+                                    onClick = { showAccessibilitySheet = true },
+                                    testTag = "support_accessibility",
+                                )
+                                ScreenshotListRow(
+                                    icon = Icons.AutoMirrored.Filled.HelpOutline,
+                                    title = "Help Center",
+                                    onClick = { showHelpSheet = true },
+                                    testTag = "support_help_center",
+                                )
+
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = "Spread the Love",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = NexisTextMuted,
+                                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                                )
+                                ScreenshotListRow(
+                                    icon = Icons.Filled.CardGiftcard,
+                                    title = "Gift Cards",
+                                    onClick = {
+                                        val share = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, "Check out Zarb-AI (The Better Version Of Lunar) — a frosted Christmas AI assistant with MAKI V2, live weather, and image generation!")
+                                        }
+                                        context.startActivity(Intent.createChooser(share, "Share Zarb-AI"))
+                                    },
+                                    testTag = "support_gift_cards",
+                                )
+                                ScreenshotListRow(
+                                    icon = Icons.Filled.Download,
+                                    title = "Request My Data",
+                                    onClick = {
+                                        showExportSheet = true
+                                        onGenerateExport()
+                                    },
+                                    testTag = "support_request_data",
+                                )
+
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = "Account & Safety",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = NexisTextMuted,
+                                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                                )
+                                ScreenshotListRow(
+                                    icon = Icons.Filled.Shield,
+                                    title = "Privacy & Guardrails",
+                                    onClick = { showPrivacySheet = true },
+                                    testTag = "support_privacy_guardrails",
+                                )
+                                ScreenshotListRow(
+                                    icon = Icons.Filled.DeleteOutline,
+                                    title = "Clear All Conversations",
+                                    tint = NexisError,
+                                    onClick = { showClearConfirm = true },
+                                    testTag = "profile_clear_history_row",
+                                )
+                                if (isAdmin) {
+                                    ScreenshotListRow(
+                                        icon = Icons.Filled.AdminPanelSettings,
+                                        title = "Admin Console",
+                                        tint = NexisOrangeBright,
+                                        onClick = onOpenAdminConsole,
+                                        testTag = "open_admin_console_button",
+                                    )
+                                }
+                                if (signedInEmail.isNullOrBlank()) {
+                                    ScreenshotListRow(
+                                        icon = Icons.Filled.CloudDone,
+                                        title = "Connect Google Cloud Sync (Optional)",
+                                        tint = NexisOrangeBright,
+                                        onClick = onConnectGoogle,
+                                        testTag = "connect_google_button",
+                                    )
+                                } else {
+                                    ScreenshotListRow(
+                                        icon = Icons.AutoMirrored.Filled.Logout,
+                                        title = "Disconnect Google ($signedInEmail)",
+                                        tint = NexisError,
+                                        onClick = { showSignOutConfirm = true },
+                                        testTag = "sign_out_button",
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Plans Tab: MAKI V2 Free For Now · Paying features crossed out with minor-developer notice
+                    val hasPlan = settings.hasActivePlan || isAdmin
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = NexisCharcoal,
+                            border = BorderStroke(1.dp, NexisBorderSubtle),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = NexisOrangeBright, modifier = Modifier.size(18.dp))
+                                    Text(memberBadgeText, style = MaterialTheme.typography.titleSmall, color = NexisTextPrimary)
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = NexisSurfaceHigh,
+                                    border = BorderStroke(1.dp, NexisOrange.copy(alpha = 0.45f)),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = if (isAdmin) {
+                                                "Owner Unlimited Access"
+                                            } else {
+                                                "Free Tier · ${settings.sentencesUsedToday} / $FREE_DAILY_SENTENCE_LIMIT Sentences"
+                                            },
+                                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = NexisOrangeBright,
+                                        )
+                                        Text(
+                                            text = "MAKI V2 is UNLOCKED & Free for now · Daily limit resets automatically at 12:00 AM local time everywhere in the world.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = NexisTextPrimary,
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "Zarb Paid Plan ($1/month intro · $2/month after 1-week free trial · Unlimited sentences · Zarb Ultra-Swift)",
+                                            style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.LineThrough),
+                                            color = NexisTextMuted,
+                                        )
+                                        Text(
+                                            text = "Paid Features: 7-Day Free Trial · Priority Billing · Unlimited Boost",
+                                            style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.LineThrough),
+                                            color = NexisTextMuted,
+                                        )
+                                        Text(
+                                            text = "Features that are paid for are going to be under development for years because I'm a minor — I'm not even 18 yet.",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = NexisOrangeBright,
+                                        )
+                                    }
+                                }
+                                if (!isAdmin) {
+                                    if (!hasPlan) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Button(
+                                                onClick = onStartFreeTrial,
+                                                colors = ButtonDefaults.buttonColors(containerColor = NexisSurfaceElevated, contentColor = NexisTextMuted),
+                                                border = BorderStroke(1.dp, NexisBorderSubtle),
+                                                shape = RoundedCornerShape(14.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("start_trial_button"),
+                                            ) {
+                                                Text(
+                                                    text = "7-Day Free Trial",
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    textDecoration = TextDecoration.LineThrough,
+                                                )
+                                            }
+                                            OutlinedButton(
+                                                onClick = onSubscribeProPlan,
+                                                border = BorderStroke(1.dp, NexisBorderSubtle),
+                                                shape = RoundedCornerShape(14.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("subscribe_pro_button"),
+                                            ) {
+                                                Text(
+                                                    text = "$1/mo → $2/mo",
+                                                    color = NexisTextMuted,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    textDecoration = TextDecoration.LineThrough,
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = onCancelPlan,
+                                                border = BorderStroke(1.dp, NexisError.copy(alpha = 0.65f)),
+                                                shape = RoundedCornerShape(14.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("cancel_plan_button"),
+                                            ) {
+                                                Text("Cancel Preview", color = NexisError, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+                                }
+                                CreditBreakdownRow("MAKI V2 (Free for now)", "${settings.flashLiteMessages} replies")
+                                CreditBreakdownRow("Zarb Flash", "${settings.flashMessages} replies")
+                                CreditBreakdownRow(
+                                    if (hasPlan) "Zarb Ultra-Swift" else "Zarb Swift",
+                                    "${settings.hydrogenMessages} replies",
+                                )
+                                CreditBreakdownRow(
+                                    "Daily Sentences (12 AM Reset)",
+                                    if (isAdmin) "Unlimited (∞)" else "${settings.sentencesUsedToday} / $FREE_DAILY_SENTENCE_LIMIT",
+                                )
+                                CreditBreakdownRow("Voice sessions", settings.voiceSessionsCount.toString())
+                                SectionHairline()
+                                ScreenshotListRow(
+                                    icon = Icons.Filled.CloudDone,
+                                    title = if (signedInEmail.isNullOrBlank()) "Google Sign-In (Privacy: Name Only)" else "Google Signed In ($signedInEmail)",
+                                    onClick = {
+                                        if (signedInEmail.isNullOrBlank()) onOpenSettings() else showEditProfileDialog = true
+                                    },
+                                    testTag = "google_account_status_row",
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item { Spacer(modifier = Modifier.height(16.dp)) }
+            }
+        }
         }
     }
 
-    // 1. Edit Profile Dialog
     if (showEditProfileDialog) {
         EditProfileDialog(
             settings = settings,
@@ -525,7 +665,6 @@ fun ProfileScreen(
         )
     }
 
-    // 2. Send Feedback Dialog
     if (showFeedbackDialog) {
         FeedbackDialog(
             onDismiss = { showFeedbackDialog = false },
@@ -536,65 +675,27 @@ fun ProfileScreen(
         )
     }
 
-    // 3. Clear History Confirmation
-    if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
+    if (showPrivacySheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showPrivacySheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = NexisCharcoal,
-            shape = RoundedCornerShape(26.dp),
-            title = { Text("Clear all conversations?", color = NexisTextPrimary) },
-            text = {
-                Text(
-                    "This permanently removes all ${stats.conversationCount} saved conversations from this device.",
-                    color = NexisTextSecondary,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onClearAllConversations()
-                        showClearConfirm = false
-                    },
-                ) { Text("Clear", color = NexisError) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
-                    Text("Cancel", color = NexisTextSecondary)
-                }
-            },
-        )
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Privacy & Guardrails", style = MaterialTheme.typography.headlineSmall, color = NexisTextPrimary)
+                ProfileSwitchRow(Icons.Filled.Shield, "Safe Content Filter", "OFF = No-filter mode (Zarb-AI can say anything)", settings.safeContentGuardrails, onToggleSafeGuardrails, "toggle_safe_guardrails")
+                SectionHairline()
+                ProfileSwitchRow(Icons.Filled.History, "Save Chat History", "Keep threads stored on this device", settings.saveChatHistory, onToggleSaveHistory, "toggle_save_history")
+                SectionHairline()
+                ProfileSwitchRow(Icons.Filled.PrivacyTip, "Offline Voice Preference", "Prefer on-device speech recognition", settings.onDeviceVoicePrivacy, onToggleVoicePrivacy, "toggle_voice_privacy")
+            }
+        }
     }
 
-    if (showSignOutConfirm) {
-        AlertDialog(
-            onDismissRequest = { showSignOutConfirm = false },
-            containerColor = NexisCharcoal,
-            shape = RoundedCornerShape(26.dp),
-            title = { Text("Sign out of Lunar?", color = NexisTextPrimary) },
-            text = {
-                Text(
-                    "You'll return to the Google & Gmail sign-in screen so you can sign back in or switch accounts.",
-                    color = NexisTextSecondary,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showSignOutConfirm = false
-                        onSignOut()
-                    },
-                    modifier = Modifier.testTag("confirm_sign_out_button"),
-                ) { Text("Sign Out", color = NexisError) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSignOutConfirm = false }) {
-                    Text("Cancel", color = NexisTextSecondary)
-                }
-            },
-        )
-    }
-
-    // 4. Accessibility Options Sheet
     if (showAccessibilitySheet) {
         ModalBottomSheet(
             onDismissRequest = { showAccessibilitySheet = false },
@@ -603,68 +704,32 @@ fun ProfileScreen(
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = "Accessibility Options",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = NexisTextPrimary,
-                )
-                Text(
-                    text = "Typography Scale",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = NexisOrangeBright,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                Text("Accessibility", style = MaterialTheme.typography.headlineSmall, color = NexisTextPrimary)
+                Text("Text Size", style = MaterialTheme.typography.labelLarge, color = NexisOrangeBright)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Standard" to 1.0f, "Large" to 1.12f, "X-Large" to 1.22f).forEach { (label, scale) ->
                         val selected = kotlin.math.abs(settings.fontScale - scale) < 0.03f
                         Surface(
                             onClick = { onSetFontScale(scale) },
                             shape = RoundedCornerShape(50),
-                            color = if (selected) NexisOrangeContainer else NexisSurfaceElevated,
+                            color = if (selected) NexisOrange else NexisSurfaceElevated,
                             border = BorderStroke(1.dp, if (selected) NexisOrange else extras.borderColor),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) NexisOrangeBright else NexisTextSecondary,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 12.dp, horizontal = 8.dp),
-                                maxLines = 1,
-                            )
+                            Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) NexisTextPrimary else NexisTextSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 11.dp))
                         }
                     }
                 }
                 SectionHairline()
-                ProfileSwitchRow(
-                    icon = Icons.Filled.Shield,
-                    title = "High-Contrast Borders",
-                    subtitle = "Stronger warm outlines around cards",
-                    checked = settings.highContrastBorders,
-                    onCheckedChange = onToggleHighContrast,
-                )
-                ProfileSwitchRow(
-                    icon = Icons.Filled.AutoAwesome,
-                    title = "Reduced Motion",
-                    subtitle = "Tone down orb and pulsing animations",
-                    checked = settings.reducedMotion,
-                    onCheckedChange = onToggleReducedMotion,
-                )
+                ProfileSwitchRow(Icons.Filled.Shield, "High-Contrast Borders", "Stronger warm card outlines", settings.highContrastBorders, onToggleHighContrast)
+                ProfileSwitchRow(Icons.Filled.AutoAwesome, "Reduced Motion", "Soften orb and glow animations", settings.reducedMotion, onToggleReducedMotion)
             }
         }
     }
 
-    // 5. Help Center Sheet
     if (showHelpSheet) {
         ModalBottomSheet(
             onDismissRequest = { showHelpSheet = false },
@@ -674,54 +739,26 @@ fun ProfileScreen(
         ) {
             var expandedIndex by remember { mutableIntStateOf(0) }
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = "Help Center",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = NexisTextPrimary,
-                )
+                Text("Help Center", style = MaterialTheme.typography.headlineSmall, color = NexisTextPrimary)
                 HelpFaqs.forEachIndexed { idx, faq ->
                     val expanded = expandedIndex == idx
                     Surface(
                         onClick = { expandedIndex = if (expanded) -1 else idx },
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = NexisSurfaceElevated,
-                        border = BorderStroke(
-                            1.dp,
-                            if (expanded) NexisOrange.copy(alpha = 0.5f) else extras.borderColor,
-                        ),
+                        border = BorderStroke(1.dp, if (expanded) NexisOrange.copy(alpha = 0.5f) else extras.borderColor),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = faq.question,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = NexisTextPrimary,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Icon(
-                                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                    contentDescription = if (expanded) "Collapse" else "Expand",
-                                    tint = NexisOrangeBright,
-                                )
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(faq.question, style = MaterialTheme.typography.titleSmall, color = NexisTextPrimary, modifier = Modifier.weight(1f))
+                                Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, tint = NexisOrangeBright)
                             }
                             AnimatedVisibility(visible = expanded) {
-                                Text(
-                                    text = faq.answer,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = NexisTextSecondary,
-                                    modifier = Modifier.padding(top = 8.dp),
-                                )
+                                Text(faq.answer, style = MaterialTheme.typography.bodySmall, color = NexisTextSecondary, modifier = Modifier.padding(top = 8.dp))
                             }
                         }
                     }
@@ -730,171 +767,175 @@ fun ProfileScreen(
         }
     }
 
-    // 6. My Credits Sheet
-    if (showCreditsSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showCreditsSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = NexisCharcoal,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = "Unlimited Access",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = NexisTextPrimary,
-                )
-                Text(
-                    text = "Lunar imposes zero daily message caps inside the app. Standard backend API rate limits may still apply during heavy bursts.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NexisTextSecondary,
-                )
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = NexisOrangeContainer,
-                    border = BorderStroke(1.dp, NexisOrange.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = if (usageTileValue == "∞") "∞ Unlimited" else usageTileValue,
-                            style = MaterialTheme.typography.displaySmall.copy(
-                                fontFamily = NexisSerifFontFamily,
-                            ),
-                            color = NexisOrangeBright,
-                        )
-                        Text(
-                            text = "${settings.creditsUsedToday} activity pts today",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = NexisTextSecondary,
-                        )
-                    }
-                }
-                CreditBreakdownRow("MAKI V1", "${settings.flashLiteMessages} replies")
-                CreditBreakdownRow("Lunar Flash", "${settings.flashMessages} replies")
-                CreditBreakdownRow("Lunar Swift", "${settings.hydrogenMessages} replies")
-            }
-        }
-    }
-
-    // 7. Request My Data Export Sheet
     if (showExportSheet) {
         ModalBottomSheet(
-            onDismissRequest = {
-                showExportSheet = false
-                onClearExportPreview()
-            },
+            onDismissRequest = { showExportSheet = false; onClearExportPreview() },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = NexisCharcoal,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text(
-                    text = "Request My Data",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = NexisTextPrimary,
-                )
+                Text("Request My Data", style = MaterialTheme.typography.headlineSmall, color = NexisTextPrimary)
                 if (isExporting || exportSummary == null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 20.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(
-                            color = NexisOrangeBright,
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(24.dp),
-                        )
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(color = NexisOrangeBright, strokeWidth = 2.5.dp, modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(12.dp))
-                        Text("Preparing JSON export...", color = NexisTextSecondary)
+                        Text("Preparing export...", color = NexisTextSecondary)
                     }
                 } else {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = NexisSurfaceElevated,
-                        border = BorderStroke(1.dp, extras.borderColor),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = NexisSurfaceElevated, border = BorderStroke(1.dp, extras.borderColor), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             CreditBreakdownRow("Conversations", exportSummary.conversationCount.toString())
                             CreditBreakdownRow("Messages", exportSummary.messageCount.toString())
                             CreditBreakdownRow("Feedback notes", exportSummary.feedbackCount.toString())
-                            CreditBreakdownRow("Payload size", "${exportSummary.sizeBytes} bytes")
+                            CreditBreakdownRow("Size", "${exportSummary.sizeBytes} bytes")
                         }
                     }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(
                             onClick = {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                clipboard?.setPrimaryClip(ClipData.newPlainText("Lunar Data Export", exportSummary.jsonPayload))
-                                onNotify("JSON export copied to clipboard")
+                                clipboard?.setPrimaryClip(ClipData.newPlainText("Zarb-AI Data Export", exportSummary.jsonPayload))
+                                onNotify("JSON export copied")
                             },
                             border = BorderStroke(1.dp, NexisOrange.copy(alpha = 0.5f)),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ContentCopy,
-                                contentDescription = null,
-                                tint = NexisOrangeBright,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = NexisOrangeBright, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Copy", color = NexisOrangeBright)
                         }
                         Button(
                             onClick = {
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                val share = Intent(Intent.ACTION_SEND).apply {
                                     type = "application/json"
-                                    putExtra(Intent.EXTRA_SUBJECT, "Lunar Data Export")
+                                    putExtra(Intent.EXTRA_SUBJECT, "Zarb-AI Data Export")
                                     putExtra(Intent.EXTRA_TEXT, exportSummary.jsonPayload)
                                 }
-                                context.startActivity(Intent.createChooser(shareIntent, "Export Lunar Data"))
+                                context.startActivity(Intent.createChooser(share, "Export Data"))
                             },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = NexisOrange,
-                                contentColor = NexisBlack,
-                            ),
-                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = NexisOrange, contentColor = NexisFrostWhite),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Share,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Share JSON", fontWeight = FontWeight.SemiBold)
+                            Text("Share", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            containerColor = NexisCharcoal,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Clear all conversations?", color = NexisTextPrimary) },
+            text = { Text("Removes all ${stats.conversationCount} saved threads from this device.", color = NexisTextSecondary) },
+            confirmButton = {
+                TextButton(onClick = { onClearAllConversations(); showClearConfirm = false }) { Text("Clear", color = NexisError) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) { Text("Cancel", color = NexisTextSecondary) }
+            },
+        )
+    }
+
+    if (showSignOutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirm = false },
+            containerColor = NexisCharcoal,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Disconnect Google Sign-In?", color = NexisTextPrimary) },
+            text = { Text("Zarb-AI will keep running in guest mode on this device.", color = NexisTextSecondary) },
+            confirmButton = {
+                TextButton(onClick = { showSignOutConfirm = false; onSignOut() }, modifier = Modifier.testTag("confirm_sign_out_button")) { Text("Disconnect", color = NexisError) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutConfirm = false }) { Text("Cancel", color = NexisTextSecondary) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun HeroStatColumn(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 19.sp,
+            ),
+            color = NexisTextPrimary,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFFCBD5E1),
+        )
+    }
+}
+
+@Composable
+private fun ScreenshotListRow(
+    icon: ImageVector,
+    title: String,
+    tint: Color = NexisTextPrimary,
+    onClick: () -> Unit,
+    testTag: String? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 4.dp)
+            .let { if (testTag != null) it.testTag(testTag) else it },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(NexisSurfaceElevated),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (tint == NexisError) NexisError else NexisTextSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp),
+            color = tint,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = NexisTextMuted,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
@@ -904,70 +945,20 @@ fun ProfileSectionCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val extras = LocalNexisVisualExtras.current
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = title.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(
-                letterSpacing = 1.2.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            color = NexisOrangeBright.copy(alpha = 0.85f),
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = NexisTextMuted,
             modifier = Modifier.padding(horizontal = 6.dp),
         )
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(22.dp),
             color = NexisCharcoal,
-            border = BorderStroke(1.dp, extras.borderColor),
+            border = BorderStroke(1.dp, NexisBorderSubtle),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                content()
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatTile(
-    label: String,
-    value: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier,
-) {
-    val extras = LocalNexisVisualExtras.current
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = NexisSurfaceElevated,
-        border = BorderStroke(1.dp, extras.borderColor),
-        modifier = modifier,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = NexisOrangeBright,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontFamily = NexisSerifFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = NexisTextPrimary,
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = NexisTextMuted,
-            )
+            Column(modifier = Modifier.padding(14.dp)) { content() }
         }
     }
 }
@@ -990,42 +981,26 @@ fun ProfileSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(NexisSurfaceElevated),
+            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(NexisSurfaceElevated),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (checked) NexisOrangeBright else NexisTextSecondary,
-                modifier = Modifier.size(19.dp),
-            )
+            Icon(icon, contentDescription = null, tint = if (checked) NexisOrangeBright else NexisTextSecondary, modifier = Modifier.size(18.dp))
         }
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = NexisTextPrimary,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = NexisTextMuted,
-            )
+            Text(title, style = MaterialTheme.typography.titleSmall, color = NexisTextPrimary)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = NexisTextMuted)
         }
         Spacer(modifier = Modifier.width(8.dp))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = NexisBlack,
+                checkedThumbColor = NexisFrostWhite,
                 checkedTrackColor = NexisOrange,
                 uncheckedThumbColor = NexisTextSecondary,
                 uncheckedTrackColor = NexisSurfaceHigh,
-                uncheckedBorderColor = Color.Transparent,
+                uncheckedBorderColor = NexisBorderSubtle,
             ),
         )
     }
@@ -1043,71 +1018,37 @@ fun ProfileActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .minimumInteractiveComponentSize()
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp, horizontal = 4.dp)
             .let { if (testTag != null) it.testTag(testTag) else it },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(NexisSurfaceElevated),
+            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(NexisSurfaceElevated),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(19.dp),
-            )
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
         }
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = if (tint == NexisError) NexisError else NexisTextPrimary,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = NexisTextMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(title, style = MaterialTheme.typography.titleSmall, color = if (tint == NexisError) NexisError else NexisTextPrimary)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = NexisTextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = NexisTextMuted,
-            modifier = Modifier.size(20.dp),
-        )
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = NexisTextMuted, modifier = Modifier.size(18.dp))
     }
 }
 
 @Composable
 fun SectionHairline() {
-    HorizontalDivider(
-        color = NexisSurfaceHigh,
-        thickness = 1.dp,
-        modifier = Modifier.padding(vertical = 4.dp),
-    )
+    HorizontalDivider(color = NexisSurfaceHigh, thickness = 0.75.dp, modifier = Modifier.padding(vertical = 4.dp))
 }
 
 @Composable
 private fun CreditBreakdownRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = NexisTextSecondary)
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge,
-            color = NexisTextPrimary,
-        )
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = NexisTextSecondary)
+        Text(value, style = MaterialTheme.typography.labelLarge, color = NexisTextPrimary)
     }
 }
 
@@ -1117,16 +1058,13 @@ private fun EditProfileDialog(
     onDismiss: () -> Unit,
     onSave: (String, String, String, String) -> Unit,
 ) {
-    val extras = LocalNexisVisualExtras.current
     var name by remember { mutableStateOf(settings.displayName) }
     var handle by remember { mutableStateOf(settings.accountHandle) }
     var email by remember { mutableStateOf(settings.accountEmail) }
     var bio by remember { mutableStateOf(settings.bio) }
-
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = NexisOrange,
-        unfocusedBorderColor = extras.borderColor,
-        cursorColor = NexisOrangeBright,
+        unfocusedBorderColor = NexisBorderSubtle,
         focusedTextColor = NexisTextPrimary,
         unfocusedTextColor = NexisTextPrimary,
         focusedLabelColor = NexisOrangeBright,
@@ -1134,76 +1072,37 @@ private fun EditProfileDialog(
         focusedContainerColor = NexisSurfaceElevated,
         unfocusedContainerColor = NexisSurfaceElevated,
     )
-
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = NexisCharcoal,
-        shape = RoundedCornerShape(26.dp),
-        title = { Text("Edit Profile", style = MaterialTheme.typography.titleLarge, color = NexisTextPrimary) },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("Edit Profile", color = NexisTextPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Name") },
-                    singleLine = true,
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = handle,
-                    onValueChange = { handle = it },
-                    label = { Text("Handle") },
-                    singleLine = true,
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Email") },
-                    singleLine = true,
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = bio,
-                    onValueChange = { bio = it },
-                    label = { Text("Bio") },
-                    maxLines = 2,
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = handle, onValueChange = { handle = it }, label = { Text("Handle") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text("Bio") }, maxLines = 2, colors = fieldColors, modifier = Modifier.fillMaxWidth())
             }
         },
-        confirmButton = {
-            TextButton(onClick = { onSave(name, handle, email, bio) }) {
-                Text("Save", color = NexisOrangeBright)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = NexisTextSecondary)
-            }
-        },
+        confirmButton = { TextButton(onClick = { onSave(name, handle, email, bio) }) { Text("Save", color = NexisOrangeBright) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = NexisTextSecondary) } },
     )
 }
 
 @Composable
 private fun FeedbackDialog(
     onDismiss: () -> Unit,
-    onSubmit: (category: String, message: String) -> Unit,
+    onSubmit: (String, String) -> Unit,
 ) {
-    val extras = LocalNexisVisualExtras.current
     val categories = listOf("Design", "Speed", "Voice", "Bug")
     var selectedCategory by remember { mutableStateOf(categories.first()) }
     var message by remember { mutableStateOf("") }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = NexisCharcoal,
-        shape = RoundedCornerShape(26.dp),
-        title = { Text("Send Feedback", style = MaterialTheme.typography.titleLarge, color = NexisTextPrimary) },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("Send Feedback", color = NexisTextPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1212,55 +1111,36 @@ private fun FeedbackDialog(
                         Surface(
                             onClick = { selectedCategory = cat },
                             shape = RoundedCornerShape(50),
-                            color = if (active) NexisOrangeContainer else NexisSurfaceElevated,
-                            border = BorderStroke(1.dp, if (active) NexisOrange else extras.borderColor),
+                            color = if (active) NexisOrange else NexisSurfaceElevated,
                             modifier = Modifier.minimumInteractiveComponentSize(),
                         ) {
-                            Text(
-                                text = cat,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (active) NexisOrangeBright else NexisTextSecondary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            )
+                            Text(cat, style = MaterialTheme.typography.labelSmall, color = if (active) NexisTextPrimary else NexisTextSecondary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
                         }
                     }
                 }
                 OutlinedTextField(
                     value = message,
                     onValueChange = { message = it },
-                    placeholder = { Text("Tell us what you love or what we can improve...", color = NexisTextMuted) },
+                    placeholder = { Text("Share your feedback...", color = NexisTextMuted) },
                     minLines = 3,
                     maxLines = 5,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = NexisOrange,
-                        unfocusedBorderColor = extras.borderColor,
-                        cursorColor = NexisOrangeBright,
+                        unfocusedBorderColor = NexisBorderSubtle,
                         focusedTextColor = NexisTextPrimary,
                         unfocusedTextColor = NexisTextPrimary,
                         focusedContainerColor = NexisSurfaceElevated,
                         unfocusedContainerColor = NexisSurfaceElevated,
                     ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("feedback_input_field"),
+                    modifier = Modifier.fillMaxWidth().testTag("feedback_input_field"),
                 )
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { onSubmit(selectedCategory, message) },
-                enabled = message.isNotBlank(),
-            ) {
-                Text(
-                    "Send",
-                    color = if (message.isNotBlank()) NexisOrangeBright else NexisTextMuted,
-                )
+            TextButton(onClick = { onSubmit(selectedCategory, message) }, enabled = message.isNotBlank()) {
+                Text("Send", color = if (message.isNotBlank()) NexisOrangeBright else NexisTextMuted)
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = NexisTextSecondary)
-            }
-        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = NexisTextSecondary) } },
     )
 }

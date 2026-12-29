@@ -16,7 +16,7 @@ import java.net.URLEncoder
 private const val TAG = "WebAccessService"
 private const val CONNECT_TIMEOUT_MS = 5500
 private const val READ_TIMEOUT_MS = 6500
-private const val USER_AGENT = "LunarAI/1.0 (Android; Mobile Assistant)"
+private const val USER_AGENT = "MiiAI/1.0 (Android; MAKI V2 Mobile Assistant)"
 
 data class WebSearchResult(
     val title: String,
@@ -37,8 +37,8 @@ data class WebPageSummary(
 )
 
 /**
- * Live internet lookup & verified online image search helper using public HTTPS endpoints
- * (DuckDuckGo, Wikipedia, Wikimedia Commons, Openverse, and direct URL text extraction).
+ * Live internet lookup, live weather retrieval, & verified online image search helper
+ * using public HTTPS endpoints (wttr.in, DuckDuckGo, Wikipedia, Wikimedia Commons, Openverse).
  */
 class WebAccessService {
 
@@ -49,12 +49,40 @@ class WebAccessService {
     private val directImagePrefixRegex = Regex(
         pattern = "(?i)^(?:pic|pics|picture|pictures|photo|photos|image|images)\\s+(?:of|for)\\s+(.+)"
     )
+    private val weatherKeywords = listOf(
+        "weather", "forecast", "temperature", "temp outside", "raining", "snowing",
+        "humidity", "wind speed", "uv index", "umbrella", "sunny", "cloudy",
+        "degrees outside", "what's it like outside", "how cold", "how hot",
+    )
+    private val weatherLocationRegex = Regex(
+        pattern = "(?i)\\b(?:weather|forecast|temperature)\\s+(?:in|for|at)\\s+([A-Za-z][A-Za-z\\s,.-]{1,42})"
+    )
     private val webSearchKeywords = listOf(
         "search", "look up", "lookup", "google", "online", "internet", "web",
         "latest", "news", "today", "yesterday", "right now", "current", "currently",
-        "weather", "forecast", "price", "stock", "score", "who won", "release date",
-        "2025", "2026", "website", "link", "url", "trending", "live",
+        "weather", "forecast", "temperature", "price", "stock", "score", "who won",
+        "release date", "2025", "2026", "2027", "website", "link", "url", "trending", "live",
+        "research", "iketchumall", "nintendo", "wii", "miitopia", "tomodachi",
+        "youtube", "video", "watch", "tiktok", "animate", "animation", "expression",
+        "facial", "download", "export", "app", "apps", "software", "tool", "maker",
+        "customize", "best ", "find ", "recommend", "tutorial", "how to",
     )
+
+    private val videoSearchKeywords = listOf(
+        "youtube", "watch", "video", "tutorial", "clip", "footage", "music video",
+        "stream", "gameplay", "review video", "show me a video", "find a video",
+    )
+
+    private val youtubeUrlRegex = Regex(
+        "(?i)(?:https?://)?(?:www\\.|m\\.)?(?:youtube\\.com/(?:watch\\?v=|shorts/|embed/)|youtu\\.be/)([A-Za-z0-9_-]{6,})"
+    )
+
+    fun isYouTubeUrl(url: String): Boolean = youtubeUrlRegex.containsMatchIn(url)
+
+    fun shouldSearchVideos(prompt: String): Boolean {
+        val lower = prompt.lowercase()
+        return videoSearchKeywords.any { it in lower }
+    }
 
     fun extractUrls(text: String): List<String> = urlRegex.findAll(text)
         .map { it.value.trimEnd('.', ',', ';', '!', '?') }
@@ -67,6 +95,17 @@ class WebAccessService {
         return webSearchKeywords.any { kw -> kw in lower }
     }
 
+    fun shouldFetchWeather(prompt: String): Boolean {
+        val lower = prompt.lowercase()
+        return weatherKeywords.any { kw -> kw in lower }
+    }
+
+    fun extractWeatherLocation(prompt: String): String {
+        val raw = weatherLocationRegex.find(prompt)?.groupValues?.getOrNull(1).orEmpty()
+        return raw.replace(Regex("(?i)\\b(right now|today|tomorrow|this week|please)\\b"), "")
+            .trim(' ', '.', '?', '!', ',', '"', '\'')
+    }
+
     fun extractAutoImageQuery(prompt: String): String? {
         val trimmed = prompt.trim()
         val m1 = imageIntentRegex.find(trimmed)
@@ -77,6 +116,79 @@ class WebAccessService {
             .replace(Regex("(?i)\\b(from\\s+(the\\s+)?(online|internet|web)|online|please|pls|right\\s+now|for\\s+me)\\b"), "")
             .trim(' ', '.', '?', '!', ',', '"', '\'')
         return cleaned.takeIf { it.length >= 2 }
+    }
+
+    suspend fun fetchCurrentWeather(locationHint: String = ""): String = withContext(Dispatchers.IO) {
+        val cleanLocation = locationHint.trim().take(60)
+        try {
+            val pathPart = if (cleanLocation.isNotBlank()) {
+                URLEncoder.encode(cleanLocation, "UTF-8").replace("+", "%20")
+            } else {
+                ""
+            }
+            val url = "https://wttr.in/$pathPart?format=j1"
+            val body = httpGet(url, maxBytes = 120_000)
+            if (!body.isNullOrBlank()) {
+                val root = JSONObject(body)
+                val area = root.optJSONArray("nearest_area")?.optJSONObject(0)
+                val city = area?.optJSONArray("areaName")?.optJSONObject(0)?.optString("value").orEmpty()
+                val region = area?.optJSONArray("region")?.optJSONObject(0)?.optString("value").orEmpty()
+                val country = area?.optJSONArray("country")?.optJSONObject(0)?.optString("value").orEmpty()
+                val placeLabel = listOf(city, region, country).filter { it.isNotBlank() }.distinct().joinToString(", ")
+
+                val current = root.optJSONArray("current_condition")?.optJSONObject(0)
+                if (current != null) {
+                    val tempF = current.optString("temp_F")
+                    val tempC = current.optString("temp_C")
+                    val feelsF = current.optString("FeelsLikeF")
+                    val feelsC = current.optString("FeelsLikeC")
+                    val humidity = current.optString("humidity")
+                    val windMph = current.optString("windspeedMiles")
+                    val windDir = current.optString("winddir16Point")
+                    val condition = current.optJSONArray("weatherDesc")
+                        ?.optJSONObject(0)?.optString("value").orEmpty()
+                    val precipIn = current.optString("precipInches")
+
+                    val forecastDays = root.optJSONArray("weather")
+                    val forecastSummary = buildString {
+                        if (forecastDays != null) {
+                            for (i in 0 until minOf(3, forecastDays.length())) {
+                                val day = forecastDays.optJSONObject(i) ?: continue
+                                val date = day.optString("date")
+                                val highF = day.optString("maxtempF")
+                                val lowF = day.optString("mintempF")
+                                val highC = day.optString("maxtempC")
+                                val lowC = day.optString("mintempC")
+                                if (date.isNotBlank()) {
+                                    append(" | ").append(date)
+                                        .append(": High ").append(highF).append("°F (").append(highC).append("°C)")
+                                        .append(", Low ").append(lowF).append("°F (").append(lowC).append("°C)")
+                                }
+                            }
+                        }
+                    }
+
+                    return@withContext buildString {
+                        append("Location: ").append(placeLabel.ifBlank { cleanLocation.ifBlank { "Auto-detected region" } })
+                        append(" | Current: ").append(condition.ifBlank { "Clear" })
+                        append(", ").append(tempF).append("°F (").append(tempC).append("°C)")
+                        append(", Feels like ").append(feelsF).append("°F (").append(feelsC).append("°C)")
+                        append(", Humidity ").append(humidity).append("%")
+                        append(", Wind ").append(windMph).append(" mph ").append(windDir)
+                        if (precipIn.isNotBlank()) append(", Precip ").append(precipIn).append(" in")
+                        append(forecastSummary)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "wttr.in weather lookup failed", e)
+        }
+
+        val fallbackResults = fetchDuckDuckGoHtml("current weather ${cleanLocation.ifBlank { "today" }}", 2)
+        if (fallbackResults.isNotEmpty()) {
+            return@withContext fallbackResults.joinToString(" | ") { "${it.title}: ${it.snippet}" }
+        }
+        ""
     }
 
     suspend fun searchWeb(query: String, limit: Int = 5): List<WebSearchResult> = withContext(Dispatchers.IO) {
@@ -96,6 +208,43 @@ class WebAccessService {
             combined
                 .distinctBy { it.url.ifBlank { it.title } }
                 .take(limit)
+        }
+    }
+
+    suspend fun searchYouTubeVideos(query: String, limit: Int = 4): List<WebSearchResult> = withContext(Dispatchers.IO) {
+        val clean = query.trim().take(120)
+        if (clean.isBlank()) return@withContext emptyList()
+        val raw = fetchDuckDuckGoHtml("site:youtube.com $clean", limit + 2)
+        val filtered = raw.filter { "youtube.com" in it.url.lowercase() || "youtu.be" in it.url.lowercase() }
+        filtered.distinctBy { it.url }.take(limit)
+    }
+
+    suspend fun fetchYouTubeVideoInfo(videoUrl: String): WebPageSummary? = withContext(Dispatchers.IO) {
+        try {
+            val encoded = URLEncoder.encode(videoUrl, "UTF-8")
+            val oembedBody = httpGet("https://www.youtube.com/oembed?url=$encoded&format=json", maxBytes = 32_000)
+            if (!oembedBody.isNullOrBlank()) {
+                val json = JSONObject(oembedBody)
+                val title = json.optString("title").trim()
+                val author = json.optString("author_name").trim()
+                val authorUrl = json.optString("author_url").trim()
+                if (title.isNotBlank()) {
+                    val html = httpGet(videoUrl, maxBytes = 140_000).orEmpty()
+                    val descMatch = Regex("(?is)<meta\\s+name=\"description\"\\s+content=\"([^\"]+)\"").find(html)
+                    val desc = decodeHtmlEntities(descMatch?.groupValues?.getOrNull(1).orEmpty()).trim().take(900)
+                    val preview = buildString {
+                        append("YouTube video: \"").append(title).append("\"")
+                        if (author.isNotBlank()) append(" by ").append(author)
+                        if (authorUrl.isNotBlank()) append(" (").append(authorUrl).append(")")
+                        if (desc.isNotBlank()) append(". Description: ").append(desc)
+                    }
+                    return@withContext WebPageSummary(url = videoUrl, title = title, textPreview = preview)
+                }
+            }
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "YouTube oEmbed lookup failed for $videoUrl", e)
+            null
         }
     }
 
@@ -121,6 +270,9 @@ class WebAccessService {
     }
 
     suspend fun fetchUrlSummary(rawUrl: String): WebPageSummary? = withContext(Dispatchers.IO) {
+        if (isYouTubeUrl(rawUrl)) {
+            fetchYouTubeVideoInfo(rawUrl)?.let { return@withContext it }
+        }
         try {
             val html = httpGet(rawUrl, maxBytes = 180_000) ?: return@withContext null
             val titleMatch = Regex("(?is)<title[^>]*>(.*?)</title>").find(html)

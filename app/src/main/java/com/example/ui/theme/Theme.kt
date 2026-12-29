@@ -3,7 +3,7 @@ package com.example.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -11,32 +11,32 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val NexisDarkColorScheme = darkColorScheme(
+private val ZarbDarkWhiteColorScheme = lightColorScheme(
     primary = NexisOrange,
-    onPrimary = NexisBlack,
+    onPrimary = NexisFrostWhite,
     primaryContainer = NexisOrangeContainer,
     onPrimaryContainer = NexisOrangeBright,
-    secondary = NexisOrangeBright,
-    onSecondary = NexisBlack,
+    secondary = NexisOrangeCore,
+    onSecondary = NexisFrostWhite,
     secondaryContainer = NexisSurfaceHigh,
     onSecondaryContainer = NexisTextPrimary,
-    tertiary = NexisOrangeCore,
-    onTertiary = NexisBlack,
+    tertiary = NexisSuccess,
+    onTertiary = NexisFrostWhite,
     background = NexisBlack,
     onBackground = NexisTextPrimary,
     surface = NexisCharcoal,
     onSurface = NexisTextPrimary,
     surfaceVariant = NexisSurfaceElevated,
     onSurfaceVariant = NexisTextSecondary,
-    surfaceContainerLowest = NexisBlack,
-    surfaceContainerLow = NexisObsidian,
+    surfaceContainerLowest = NexisObsidian,
+    surfaceContainerLow = NexisBlack,
     surfaceContainer = NexisCharcoal,
     surfaceContainerHigh = NexisSurfaceElevated,
     surfaceContainerHighest = NexisSurfaceHigh,
     outline = NexisBorderSubtle,
     outlineVariant = NexisBorderContrast,
     error = NexisError,
-    onError = NexisBlack,
+    onError = NexisFrostWhite,
     errorContainer = NexisErrorContainer,
     onErrorContainer = NexisError,
 )
@@ -76,7 +76,7 @@ fun NexisTheme(
     )
     CompositionLocalProvider(LocalNexisVisualExtras provides extras) {
         MaterialTheme(
-            colorScheme = NexisDarkColorScheme,
+            colorScheme = ZarbDarkWhiteColorScheme,
             typography = createNexisTypography(fontScale),
             shapes = NexisShapes,
             content = content,

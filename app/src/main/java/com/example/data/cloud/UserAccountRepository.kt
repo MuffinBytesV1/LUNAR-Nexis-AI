@@ -236,7 +236,7 @@ class UserAccountRepository(private val db: FirebaseFirestore) {
             val googlePhoto = user.photoUrl?.toString()?.trim()?.takeIf { it.isNotBlank() }?.take(500)
 
             if (!snapshot.exists()) {
-                val resolvedName = (googleName.ifBlank { fallbackDisplayName.ifBlank { "Lunar Explorer" } }).take(60)
+                val resolvedName = (googleName.ifBlank { fallbackDisplayName.ifBlank { "Zarb-AI User" } }).take(60)
                 val emailLocal = googleEmail.substringBefore("@").replace(Regex("[^a-zA-Z0-9_.]"), "")
                 val resolvedHandle = when {
                     fallbackHandle.isNotBlank() && fallbackHandle != "@explorer" -> fallbackHandle
@@ -322,7 +322,7 @@ class UserAccountRepository(private val db: FirebaseFirestore) {
             val uid = requireUserId()
             val docRef = db.collection("users").document(uid)
             docPath = docRef.path
-            val cleanName = displayName.trim().ifBlank { "Lunar Explorer" }.take(60)
+            val cleanName = displayName.trim().ifBlank { "Zarb-AI User" }.take(60)
             val cleanHandle = handle.trim().let { raw ->
                 val prefixed = if (raw.startsWith("@") || raw.isBlank()) raw else "@$raw"
                 prefixed.ifBlank { "@explorer" }.take(40)

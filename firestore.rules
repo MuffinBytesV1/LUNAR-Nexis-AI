@@ -14,7 +14,6 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // Verified owner admin check — zero extra DB reads, immune to unverified email spoofing
     function isAdmin() {
       return isSignedIn() &&
              request.auth.token.email_verified == true &&
@@ -60,119 +59,102 @@ service cloud.firestore {
              data.updatedAt <= request.time;
     }
 
-    function isValidOwnerUsageIncrement() {
-      return incoming().diff(existing()).affectedKeys().hasOnly(['usageCountToday', 'usageResetDate', 'updatedAt']) &&
-             incoming().usageCountToday is int &&
-             incoming().usageCountToday >= 1 &&
-             incoming().usageResetDate is string &&
-             incoming().usageResetDate.size() == 10 &&
-             (
-               // Either rolling over to a new day (reset to 1)
-               (!('usageResetDate' in existing()) || incoming().usageResetDate != existing().usageResetDate)
-                 ? incoming().usageCountToday == 1
-                 // Or monotonically incrementing on the same day
-                 : (incoming().usageCountToday == (existing().usageCountToday + 1))
-             );
-    }
-
-    function isValidOwnerRejoinAfterKick() {
-      return 'accountStatus' in existing() &&
-             existing().accountStatus == 'kicked' &&
-             incoming().accountStatus == 'active' &&
-             incoming().diff(existing()).affectedKeys().hasOnly(['accountStatus', 'updatedAt']);
-    }
-
-    function isValidGlobalConfig(data) {
-      return data.keys().hasAll(['defaultUsageTier', 'defaultDailyLimit', 'updatedBy', 'updatedAt']) &&
-             data.keys().hasOnly(['defaultUsageTier', 'defaultDailyLimit', 'updatedBy', 'updatedAt']) &&
-             data.defaultUsageTier in ['unlimited', 'limited'] &&
-             data.defaultDailyLimit is int &&
-             data.defaultDailyLimit >= 1 &&
-             data.defaultDailyLimit <= 10000 &&
-             data.updatedBy is string &&
-             data.updatedBy.size() <= 120 &&
+    function isValidConversation(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.localId is int &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 120 &&
+             data.modelId is string &&
+             data.modelId.size() <= 80 &&
              data.updatedAt is timestamp &&
              data.updatedAt <= request.time;
     }
 
-    function isValidAdminLog(data) {
-      return data.keys().hasAll(['action', 'target', 'detail', 'adminEmail', 'createdAt']) &&
-             data.keys().hasOnly(['action', 'target', 'detail', 'adminEmail', 'createdAt']) &&
-             data.action is string &&
-             data.action.size() >= 1 &&
-             data.action.size() <= 60 &&
-             data.target is string &&
-             data.target.size() >= 1 &&
-             data.target.size() <= 160 &&
-             data.detail is string &&
-             data.detail.size() <= 240 &&
-             data.adminEmail is string &&
-             data.adminEmail == request.auth.token.email &&
+    function isValidMessage(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.role in ['user', 'assistant'] &&
+             data.content is string &&
+             data.content.size() <= 32000 &&
+             (!('modelLabel' in data) || (data.modelLabel is string && data.modelLabel.size() <= 80)) &&
+             (!('isVoice' in data) || data.isVoice is bool) &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time;
+    }
+
+    function isValidUserPrefs(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             (!('engineId' in data) || (data.engineId is string && data.engineId.size() <= 80)) &&
+             (!('autoSpeak' in data) || data.autoSpeak is bool) &&
+             (!('speechRate' in data) || (data.speechRate is number && data.speechRate >= 0.5 && data.speechRate <= 2.0)) &&
+             (!('speechPitch' in data) || (data.speechPitch is number && data.speechPitch >= 0.5 && data.speechPitch <= 2.0)) &&
+             (!('smoothTyping' in data) || data.smoothTyping is bool) &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
     }
 
     match /users/{userId} {
       allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
       allow list: if isAdmin();
 
-      // Users can create only their own profile fields (cannot self-grant tier or bypass status)
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
                        incoming().keys().hasAll(['userId', 'displayName', 'handle', 'email', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'displayName', 'handle', 'email', 'bio', 'photoUrl', 'createdAt', 'updatedAt']) &&
                        isValidUserAccount(incoming(), userId);
 
-      // Action-based update rules:
       allow update: if isSignedIn() &&
                        isValidId(userId) &&
                        isValidUserAccount(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        (
-                         // Admin moderation & usage control
                          (isAdmin() &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
-                            'accountStatus',
-                            'usageTier',
-                            'dailyLimit',
-                            'usageCountToday',
-                            'usageResetDate',
-                            'moderationReason',
-                            'moderatedAt',
-                            'sessionVersion',
-                            'updatedAt'
+                            'accountStatus', 'usageTier', 'dailyLimit', 'usageCountToday',
+                            'usageResetDate', 'moderationReason', 'moderatedAt', 'sessionVersion', 'updatedAt'
                           ])) ||
-                         // Owner profile edits
                          (isOwner(userId) &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
-                            'displayName',
-                            'handle',
-                            'email',
-                            'bio',
-                            'photoUrl',
-                            'updatedAt'
-                          ])) ||
-                         // Owner daily usage counter tick (cannot decrease or reset same day)
-                         (isOwner(userId) && isValidOwnerUsageIncrement()) ||
-                         // Owner can rejoin after a temporary kick (NEVER after a ban)
-                         (isOwner(userId) && isValidOwnerRejoinAfterKick())
+                            'displayName', 'handle', 'email', 'bio', 'photoUrl', 'updatedAt'
+                          ]))
                        );
 
       allow delete: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+
+      match /preferences/{prefId} {
+        allow get: if isOwner(userId) && prefId == 'settings';
+        allow create, update: if isOwner(userId) && prefId == 'settings' && isValidUserPrefs(incoming(), userId);
+        allow delete: if isOwner(userId) && prefId == 'settings';
+      }
+
+      match /conversations/{convoId} {
+        allow get, list: if isOwner(userId) && isValidId(userId);
+        allow create, update: if isOwner(userId) && isValidId(convoId) && isValidConversation(incoming(), userId);
+        allow delete: if isOwner(userId) && isValidId(convoId);
+
+        match /messages/{msgId} {
+          allow get, list: if isOwner(userId) && isValidId(convoId);
+          allow create, update: if isOwner(userId) && isValidId(msgId) && isValidMessage(incoming(), userId);
+          allow delete: if isOwner(userId) && isValidId(msgId);
+        }
+      }
     }
 
     match /system/{configId} {
       allow get: if isSignedIn() && configId == 'config';
       allow list: if false;
-      allow create, update: if isAdmin() && configId == 'config' && isValidGlobalConfig(incoming());
+      allow create, update: if isAdmin() && configId == 'config';
       allow delete: if false;
     }
 
     match /admin_logs/{logId} {
       allow get: if isAdmin() && isValidId(logId);
       allow list: if isAdmin();
-      allow create: if isAdmin() && isValidId(logId) && isValidAdminLog(incoming());
+      allow create: if isAdmin() && isValidId(logId);
       allow update, delete: if false;
     }
   }

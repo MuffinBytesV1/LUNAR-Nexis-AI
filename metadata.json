@@ -1,6 +1,6 @@
 {
-  "name": "Lunar-The Next Gen AI",
-  "description": "Futuristic warm-obsidian and glowing orange-moon AI assistant with fast streaming chat, live voice mode, screen sharing, and phone controls.",
+  "name": "Mii AI",
+  "description": "Mii AI — The Next Disgrace to the Earth but Smart Enough to Know Who You Are. Powered by MAKI V2 with streaming chat, web search, multimodal vision/video/audio, image generation, emoji-free voice mode, and live screen sharing.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

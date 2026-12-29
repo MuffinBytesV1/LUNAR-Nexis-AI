@@ -8,21 +8,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
-// Elegant editorial serif family installed locally via font-util (resembles Georgia / Claude serif)
-val NexisSerifFontFamily = FontFamily(
-    Font(R.font.lora, FontWeight.Normal),
-    Font(R.font.lora, FontWeight.Medium),
-    Font(R.font.lora, FontWeight.SemiBold),
-    Font(R.font.lora, FontWeight.Bold),
-)
-
-// Clean geometric sans for compact UI labels, badges, and tabular stats
+// Sleek modern geometric sans-serif (Inter) across all headings, bubbles, and controls to match the reference UI
 val NexisSansFontFamily = FontFamily(
     Font(R.font.inter, FontWeight.Normal),
     Font(R.font.inter, FontWeight.Medium),
     Font(R.font.inter, FontWeight.SemiBold),
     Font(R.font.inter, FontWeight.Bold),
 )
+
+// Keep NexisSerifFontFamily symbol mapped cleanly to Inter so all screens share the futuristic sans aesthetic
+val NexisSerifFontFamily = NexisSansFontFamily
 
 // Monospace font for code snippets inside AI messages
 val NexisMonoFontFamily = FontFamily(
@@ -32,94 +27,95 @@ val NexisMonoFontFamily = FontFamily(
 
 fun createNexisTypography(scale: Float = 1f): Typography = Typography(
     displayLarge = TextStyle(
-        fontFamily = NexisSerifFontFamily,
+        fontFamily = NexisSansFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = (36f * scale).sp,
-        lineHeight = (44f * scale).sp,
-        letterSpacing = (-0.5).sp,
+        fontSize = (34f * scale).sp,
+        lineHeight = (40f * scale).sp,
+        letterSpacing = (-0.6).sp,
     ),
     headlineLarge = TextStyle(
-        fontFamily = NexisSerifFontFamily,
+        fontFamily = NexisSansFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = (28f * scale).sp,
-        lineHeight = (36f * scale).sp,
-        letterSpacing = (-0.25).sp,
+        fontSize = (26f * scale).sp,
+        lineHeight = (33f * scale).sp,
+        letterSpacing = (-0.4).sp,
     ),
     headlineMedium = TextStyle(
-        fontFamily = NexisSerifFontFamily,
+        fontFamily = NexisSansFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = (24f * scale).sp,
-        lineHeight = (31f * scale).sp,
-        letterSpacing = (-0.2).sp,
+        fontSize = (22f * scale).sp,
+        lineHeight = (29f * scale).sp,
+        letterSpacing = (-0.25).sp,
     ),
     headlineSmall = TextStyle(
-        fontFamily = NexisSerifFontFamily,
+        fontFamily = NexisSansFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = (20f * scale).sp,
-        lineHeight = (27f * scale).sp,
+        fontSize = (19f * scale).sp,
+        lineHeight = (25f * scale).sp,
+        letterSpacing = (-0.15).sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = NexisSerifFontFamily,
+        fontFamily = NexisSansFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = (20f * scale).sp,
-        lineHeight = (26f * scale).sp,
-        letterSpacing = 0.sp,
+        fontSize = (18f * scale).sp,
+        lineHeight = (24f * scale).sp,
+        letterSpacing = (-0.1).sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = NexisSerifFontFamily,
+        fontFamily = NexisSansFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = (16f * scale).sp,
-        lineHeight = (22f * scale).sp,
-        letterSpacing = 0.1.sp,
+        fontSize = (15.5f * scale).sp,
+        lineHeight = (21f * scale).sp,
+        letterSpacing = 0.sp,
     ),
     titleSmall = TextStyle(
         fontFamily = NexisSansFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = (13f * scale).sp,
+        fontSize = (13.5f * scale).sp,
         lineHeight = (18f * scale).sp,
-        letterSpacing = 0.3.sp,
+        letterSpacing = 0.1.sp,
     ),
     bodyLarge = TextStyle(
-        fontFamily = NexisSerifFontFamily,
+        fontFamily = NexisSansFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = (16f * scale).sp,
-        lineHeight = (25f * scale).sp,
-        letterSpacing = 0.1.sp,
+        fontSize = (15f * scale).sp,
+        lineHeight = (22f * scale).sp,
+        letterSpacing = 0.sp,
     ),
     bodyMedium = TextStyle(
-        fontFamily = NexisSerifFontFamily,
+        fontFamily = NexisSansFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = (14.5f * scale).sp,
-        lineHeight = (22f * scale).sp,
-        letterSpacing = 0.1.sp,
+        fontSize = (14f * scale).sp,
+        lineHeight = (20f * scale).sp,
+        letterSpacing = 0.sp,
     ),
     bodySmall = TextStyle(
         fontFamily = NexisSansFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = (12.5f * scale).sp,
         lineHeight = (17f * scale).sp,
-        letterSpacing = 0.2.sp,
+        letterSpacing = 0.1.sp,
     ),
     labelLarge = TextStyle(
         fontFamily = NexisSansFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = (13.5f * scale).sp,
         lineHeight = (18f * scale).sp,
-        letterSpacing = 0.15.sp,
+        letterSpacing = 0.1.sp,
     ),
     labelMedium = TextStyle(
         fontFamily = NexisSansFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = (12f * scale).sp,
         lineHeight = (16f * scale).sp,
-        letterSpacing = 0.3.sp,
+        letterSpacing = 0.2.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = NexisSansFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = (10.5f * scale).sp,
+        fontSize = (11f * scale).sp,
         lineHeight = (14f * scale).sp,
-        letterSpacing = 0.45.sp,
+        letterSpacing = 0.2.sp,
     ),
 )
 

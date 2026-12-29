@@ -41,6 +41,8 @@ data class WakeWordState(
     val lastHeard: String = "",
     val lastTriggeredAt: Long = 0L,
     val pendingPrompt: String? = null,
+    val rmsLevel: Float = 0f,
+    val isHearingSpeech: Boolean = false,
 )
 
 object WakeWordHolder {
@@ -61,9 +63,9 @@ object WakeWordHolder {
 }
 
 /**
- * Optional foreground microphone service enabling "Hey Lunar" / "Lunar" wake listening
- * while the screen is on or while using other apps. Requires explicit RECORD_AUDIO permission
- * and displays an ongoing system notification per Android & Google Play policy.
+ * Foreground microphone service enabling "Hey Zarb" / "Zarb" / "Hey Lunar" wake listening
+ * anytime while screen is on. Streams live RMS speech amplitude into WakeWordHolder so the
+ * corner Zarb-AI emblem shakes slowly when listening and faster whenever speech is detected.
  */
 class WakeWordService : Service() {
     private val handler = Handler(Looper.getMainLooper())
@@ -84,7 +86,12 @@ class WakeWordService : Service() {
                 if (!hasMicPermission()) {
                     Log.w(WAKE_TAG, "Cannot start WakeWordService without RECORD_AUDIO")
                     WakeWordHolder.update {
-                        it.copy(isActive = false, statusText = "Mic permission required")
+                        it.copy(
+                            isActive = false,
+                            statusText = "Mic permission required",
+                            rmsLevel = 0f,
+                            isHearingSpeech = false,
+                        )
                     }
                     stopSelf()
                     return START_NOT_STICKY
@@ -93,7 +100,12 @@ class WakeWordService : Service() {
                 if (!running) {
                     running = true
                     WakeWordHolder.update {
-                        it.copy(isActive = true, statusText = "Listening for \"Hey Lunar\"...")
+                        it.copy(
+                            isActive = true,
+                            statusText = "Listening for \"Hey Zarb\"...",
+                            rmsLevel = 0f,
+                            isHearingSpeech = false,
+                        )
                     }
                     startListeningCycle()
                 }
@@ -130,7 +142,7 @@ class WakeWordService : Service() {
             try {
                 if (!SpeechRecognizer.isRecognitionAvailable(this)) {
                     WakeWordHolder.update {
-                        it.copy(isActive = false, statusText = "Speech service unavailable")
+                        it.copy(isActive = false, statusText = "Speech service unavailable", rmsLevel = 0f, isHearingSpeech = false)
                     }
                     stopSelf()
                     return@post
@@ -140,29 +152,57 @@ class WakeWordService : Service() {
                 recognizer = sr
                 sr.setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {
-                        restartDelayMs = 450L
+                        restartDelayMs = 420L
+                        WakeWordHolder.update {
+                            it.copy(statusText = "Listening for \"Hey Zarb\"...", rmsLevel = 0f, isHearingSpeech = false)
+                        }
                     }
 
-                    override fun onBeginningOfSpeech() = Unit
-                    override fun onRmsChanged(rmsdB: Float) = Unit
+                    override fun onBeginningOfSpeech() {
+                        WakeWordHolder.update {
+                            it.copy(isHearingSpeech = true, statusText = "Hearing speech...")
+                        }
+                    }
+
+                    override fun onRmsChanged(rmsdB: Float) {
+                        val norm = ((rmsdB - 1.4f) / 10.2f).coerceIn(0f, 1f)
+                        WakeWordHolder.update {
+                            it.copy(
+                                rmsLevel = norm,
+                                isHearingSpeech = norm > 0.24f || it.isHearingSpeech,
+                            )
+                        }
+                    }
+
                     override fun onBufferReceived(buffer: ByteArray?) = Unit
-                    override fun onEndOfSpeech() = Unit
+
+                    override fun onEndOfSpeech() {
+                        WakeWordHolder.update {
+                            it.copy(isHearingSpeech = false, rmsLevel = 0f)
+                        }
+                    }
 
                     override fun onError(error: Int) {
+                        WakeWordHolder.update {
+                            it.copy(isHearingSpeech = false, rmsLevel = 0f)
+                        }
                         if (!running) return
                         restartDelayMs = when (error) {
-                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1400L
+                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1200L
                             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                                 stopWakeLoop()
                                 stopSelf()
                                 return
                             }
-                            else -> 650L
+                            else -> 550L
                         }
                         scheduleRestart()
                     }
 
                     override fun onResults(results: Bundle?) {
+                        WakeWordHolder.update {
+                            it.copy(isHearingSpeech = false, rmsLevel = 0f)
+                        }
                         if (!running) return
                         val heard = results
                             ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -179,14 +219,17 @@ class WakeWordService : Service() {
                             ?.firstOrNull()
                             ?.trim()
                             .orEmpty()
+                        if (partial.isNotEmpty()) {
+                            WakeWordHolder.update {
+                                it.copy(isHearingSpeech = true, lastHeard = partial)
+                            }
+                        }
                         if (partial.isNotEmpty() && containsWakeWord(partial)) {
                             val afterWake = partial
-                                .replace(Regex("(?i)^.*?(hey\\s+lunar|ok\\s+lunar|hi\\s+lunar|lunar)[,\\s.:!?-]*"), "")
+                                .replace(Regex("(?i)^.*?(hey\\s+zarb(?:\\s*ai)?|ok\\s+zarb(?:\\s*ai)?|hi\\s+zarb(?:\\s*ai)?|zarb\\s*ai|zarb|hey\\s+lunar|ok\\s+lunar|hey\\s+muffins?)[,\\s.:!?-]*"), "")
                                 .trim()
-                            if (afterWake.length >= 12) {
+                            if (afterWake.length >= 10) {
                                 handleTranscript(partial)
-                            } else {
-                                WakeWordHolder.update { it.copy(lastHeard = partial) }
                             }
                         }
                     }
@@ -212,7 +255,7 @@ class WakeWordService : Service() {
 
     private fun containsWakeWord(text: String): Boolean {
         val lower = text.lowercase()
-        return Regex("\\b(hey\\s+lunar|ok\\s+lunar|lunar)\\b").containsMatchIn(lower)
+        return Regex("\\b(hey\\s+zarb(?:\\s*ai)?|ok\\s+zarb(?:\\s*ai)?|hi\\s+zarb(?:\\s*ai)?|zarb\\s*ai|zarb|hey\\s+lunar|ok\\s+lunar|hey\\s+muffins?)\\b").containsMatchIn(lower)
     }
 
     private var lastTriggerMillis = 0L
@@ -223,11 +266,11 @@ class WakeWordService : Service() {
         if (!containsWakeWord(raw)) return
 
         val now = System.currentTimeMillis()
-        if (now - lastTriggerMillis < 2500L) return
+        if (now - lastTriggerMillis < 2200L) return
         lastTriggerMillis = now
 
         val extractedPrompt = raw
-            .replace(Regex("(?i)^.*?(hey\\s+lunar|ok\\s+lunar|lunar)[,\\s]*"), "")
+            .replace(Regex("(?i)^.*?(hey\\s+zarb(?:\\s*ai)?|ok\\s+zarb(?:\\s*ai)?|hi\\s+zarb(?:\\s*ai)?|zarb\\s*ai|zarb|hey\\s+lunar|ok\\s+lunar|hey\\s+muffins?)[,\\s.:!?-]*"), "")
             .trim()
             .ifBlank { null }
 
@@ -235,7 +278,9 @@ class WakeWordService : Service() {
             it.copy(
                 lastTriggeredAt = now,
                 pendingPrompt = extractedPrompt,
-                statusText = "Heard \"Lunar\" — opening Voice...",
+                statusText = "Heard \"Hey Zarb\" — answering!",
+                isHearingSpeech = false,
+                rmsLevel = 0f,
             )
         }
 
@@ -266,7 +311,7 @@ class WakeWordService : Service() {
         handler.removeCallbacksAndMessages(null)
         destroyRecognizer()
         WakeWordHolder.update {
-            it.copy(isActive = false, statusText = "Off")
+            it.copy(isActive = false, statusText = "Off", rmsLevel = 0f, isHearingSpeech = false)
         }
     }
 
@@ -288,10 +333,10 @@ class WakeWordService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 WAKE_CHANNEL_ID,
-                "Hey Lunar Wake Listening",
+                "Hey Zarb Wake Listening",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Active while Lunar listens for \"Hey Lunar\" in the foreground."
+                description = "Active while Zarb-AI listens for \"Hey Zarb\" in the foreground."
             }
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
         }
@@ -317,8 +362,8 @@ class WakeWordService : Service() {
         )
         return NotificationCompat.Builder(this, WAKE_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Hey Lunar is listening")
-            .setContentText("Say \"Hey Lunar\" or tap to talk. Tap Stop anytime.")
+            .setContentTitle("Hey Zarb is listening")
+            .setContentText("Say \"Hey Zarb\" or tap to talk. Tap Stop anytime.")
             .setOngoing(true)
             .setContentIntent(openPending)
             .addAction(0, "Stop", stopPending)

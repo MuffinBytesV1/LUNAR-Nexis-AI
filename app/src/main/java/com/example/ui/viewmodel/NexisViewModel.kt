@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.data.ExportSummary
 import com.example.data.NexisRepository
+import com.example.data.actions.DevicePermissionsStatus
 import com.example.data.actions.InstalledAppInfo
 import com.example.data.actions.PhoneActionExecutor
 import com.example.data.actions.PhoneActionResult
@@ -35,6 +36,8 @@ import com.example.data.local.ConversationEntity
 import com.example.data.local.FeedbackEntity
 import com.example.data.local.MessageEntity
 import com.example.data.local.NexisDatabase
+import com.example.data.preferences.FREE_DAILY_SENTENCE_LIMIT
+import com.example.data.preferences.GUEST_SIGN_IN_PROMPT_THRESHOLD
 import com.example.data.preferences.LunarBackdropTheme
 import com.example.data.preferences.LunarOrbStyle
 import com.example.data.preferences.LunarVfxPreset
@@ -184,6 +187,9 @@ class NexisViewModel @JvmOverloads constructor(
     private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
     val installedApps: StateFlow<List<InstalledAppInfo>> = _installedApps.asStateFlow()
 
+    private val _permissionsStatus = MutableStateFlow(actionExecutor.getPermissionsStatus())
+    val permissionsStatus: StateFlow<DevicePermissionsStatus> = _permissionsStatus.asStateFlow()
+
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
 
@@ -215,6 +221,9 @@ class NexisViewModel @JvmOverloads constructor(
 
     private val _healthReport = MutableStateFlow(LunarCrashGuard.runSelfCheck(application))
     val healthReport: StateFlow<HealthCheckReport> = _healthReport.asStateFlow()
+
+    private val _showTutorialDialog = MutableStateFlow(false)
+    val showTutorialDialog: StateFlow<Boolean> = _showTutorialDialog.asStateFlow()
 
     val settings: StateFlow<NexisUserSettings> = repository.settings.stateIn(
         scope = viewModelScope,
@@ -381,7 +390,7 @@ class NexisViewModel @JvmOverloads constructor(
                     hasHandledKickEvent = true
                     prepareForSignOut()
                     val reason = account.moderationReason.ifBlank {
-                        "You were kicked from Lunar by an admin. You can sign back in whenever you're ready."
+                        "You were kicked from Zarb-AI by an admin. You can sign back in whenever you're ready."
                     }
                     _kickedEvents.emit(reason)
                 }
@@ -393,6 +402,7 @@ class NexisViewModel @JvmOverloads constructor(
         val firebaseUser = Firebase.auth.currentUser ?: return
         if (currentUserId.isNotBlank() && firebaseUser.uid != currentUserId) return
         viewModelScope.launch {
+            repository.resetGuestMessagesSent()
             val currentSettings = repository.settings.first()
             val syncResult = accountRepository.syncOnGoogleSignIn(
                 user = firebaseUser,
@@ -412,14 +422,34 @@ class NexisViewModel @JvmOverloads constructor(
         }
     }
 
+    fun openTutorial() {
+        _showTutorialDialog.value = true
+    }
+
+    fun dismissTutorial(markCompleted: Boolean = true) {
+        _showTutorialDialog.value = false
+        if (markCompleted) {
+            viewModelScope.launch { repository.setTutorialCompleted(true) }
+        }
+    }
+
     private fun currentCloudAccount(): UserAccount? =
         (cloudAccountState.value as? CloudAccountUiState.Success)?.account
+
+    fun hasUnlimitedPlan(): Boolean = isAdmin || settings.value.hasActivePlan
+
+    private fun countSentences(text: String): Int {
+        if (text.isBlank()) return 0
+        return Regex("[^.!?\\n]+").findAll(text)
+            .count { it.value.trim().any(Char::isLetterOrDigit) }
+            .coerceAtLeast(1)
+    }
 
     private fun checkAiUsageAllowed(forCodeStudio: Boolean = false): Boolean {
         if (isAdmin) return true
         val account = currentCloudAccount()
         if (account?.isBanned == true) {
-            val msg = "Your account has been banned from Lunar."
+            val msg = "Your account has been banned from Zarb-AI."
             if (forCodeStudio) _codeError.value = msg else _generationState.value = GenerationUiState.Error(msg)
             viewModelScope.launch { _snackbarEvents.emit(msg) }
             return false
@@ -430,13 +460,20 @@ class NexisViewModel @JvmOverloads constructor(
             viewModelScope.launch { _snackbarEvents.emit(msg) }
             return false
         }
+        val currentSettings = settings.value
+        if (!currentSettings.hasActivePlan && currentSettings.sentencesUsedToday >= FREE_DAILY_SENTENCE_LIMIT) {
+            val msg = "Daily 1,000-sentence free limit reached (${currentSettings.sentencesUsedToday}/$FREE_DAILY_SENTENCE_LIMIT). Resets automatically at 12:00 AM your local time!"
+            if (forCodeStudio) _codeError.value = msg else _generationState.value = GenerationUiState.Error(msg)
+            viewModelScope.launch { _snackbarEvents.emit(msg) }
+            return false
+        }
         val config = globalConfig.value
         val tier = account?.effectiveUsageTier(config) ?: (config?.defaultUsageTier ?: "unlimited")
         if (tier == "limited") {
             val limit = account?.effectiveDailyLimit(config) ?: (config?.defaultDailyLimit ?: 15L)
             val used = account?.usedTodayCount() ?: 0L
             if (used >= limit) {
-                val msg = "Daily limit reached ($used / $limit). Ask the Lunar admin for more usage or wait until tomorrow."
+                val msg = "Daily limit reached ($used / $limit). Ask the Zarb-AI admin for more usage or wait until tomorrow."
                 if (forCodeStudio) _codeError.value = msg else _generationState.value = GenerationUiState.Error(msg)
                 viewModelScope.launch { _snackbarEvents.emit(msg) }
                 return false
@@ -561,7 +598,7 @@ class NexisViewModel @JvmOverloads constructor(
             val result = accountRepository.setAccountStatus(user, "kicked", reason)
             _adminBusy.value = false
             val msg = result.fold(
-                onSuccess = { "Kicked ${user.email.ifBlank { user.displayName }} from Lunar." },
+                onSuccess = { "Kicked ${user.email.ifBlank { user.displayName }} from Zarb-AI." },
                 onFailure = { "Could not kick user: ${it.message ?: "error"}" },
             )
             if (updateCommandOutput) _adminCommandOutput.value = msg
@@ -675,10 +712,27 @@ class NexisViewModel @JvmOverloads constructor(
         }
     }
 
+    fun refreshPermissionsStatus() {
+        _permissionsStatus.value = actionExecutor.getPermissionsStatus()
+    }
+
+    fun openPermissionSetting(settingKey: String) {
+        val result = when (settingKey) {
+            "write_settings" -> actionExecutor.openWriteSettingsPermissionScreen()
+            "dnd_policy" -> actionExecutor.openDndPolicyPermissionScreen()
+            else -> return
+        }
+        _lastActionResult.value = result
+        viewModelScope.launch {
+            _snackbarEvents.emit(result.detail)
+        }
+    }
+
     fun executePhoneCommand(command: PhoneCommand, logInChat: Boolean = false) {
         val result = actionExecutor.execute(command)
         _isFlashlightOn.value = actionExecutor.isFlashlightOn
         _lastActionResult.value = result
+        refreshPermissionsStatus()
         viewModelScope.launch {
             _snackbarEvents.emit("${result.actionTitle} · ${result.detail}")
             if (logInChat) {
@@ -705,7 +759,7 @@ class NexisViewModel @JvmOverloads constructor(
 
     fun startScreenShare(resultCode: Int, data: Intent) {
         ScreenCaptureService.start(getApplication(), resultCode, data)
-        viewModelScope.launch { _snackbarEvents.emit("Screen sharing started — Lunar can see your screen") }
+        viewModelScope.launch { _snackbarEvents.emit("Screen sharing started — Zarb-AI can see your screen") }
     }
 
     fun stopScreenShare() {
@@ -721,7 +775,7 @@ class NexisViewModel @JvmOverloads constructor(
         }
         if (!ScreenShareHolder.state.value.isSharing) {
             viewModelScope.launch {
-                _snackbarEvents.emit("Start Screen Sharing first so Lunar can coach your game.")
+                _snackbarEvents.emit("Start Screen Sharing first so Zarb-AI can coach your game.")
             }
             return
         }
@@ -743,7 +797,7 @@ class NexisViewModel @JvmOverloads constructor(
                         break
                     }
                     executeAiTurn(
-                        promptText = "You are Lunar's live game coach watching the player's shared screen. Give ONE short, actionable callout (max 2 sentences) with the best next move, obstacle warning, puzzle clue, or strategy tip based strictly on what is visible on screen. Keep it energetic and concise so it sounds great spoken out loud.",
+                        promptText = "You are Zarb-AI's live game coach watching the player's shared screen. Give ONE short, actionable callout (max 2 sentences) with the best next move, obstacle warning, puzzle clue, or strategy tip based strictly on what is visible on screen. Keep it energetic and concise so it sounds great spoken out loud.",
                         imageUri = null,
                         directBitmap = frame,
                         isVoice = true,
@@ -782,12 +836,12 @@ class NexisViewModel @JvmOverloads constructor(
 
     fun startWakeWord() {
         WakeWordService.start(getApplication())
-        viewModelScope.launch { _snackbarEvents.emit("Hey Lunar listening enabled (notification active)") }
+        viewModelScope.launch { _snackbarEvents.emit("Hey Zarb listening enabled (notification active)") }
     }
 
     fun stopWakeWord() {
         WakeWordService.stop(getApplication())
-        viewModelScope.launch { _snackbarEvents.emit("Hey Lunar listening paused") }
+        viewModelScope.launch { _snackbarEvents.emit("Hey Zarb listening paused") }
     }
 
     fun handleWakeLaunch(prompt: String?) {
@@ -803,6 +857,9 @@ class NexisViewModel @JvmOverloads constructor(
                     pitch = settings.value.speechPitch,
                     onDone = {
                         if (_currentDestination.value == NexisDestination.VOICE) {
+                            if (WakeWordHolder.state.value.isActive) {
+                                WakeWordService.stop(getApplication())
+                            }
                             voiceController.startListening(
                                 preferOffline = settings.value.onDeviceVoicePrivacy,
                                 onFinalResult = { transcript -> submitVoicePrompt(transcript) },
@@ -821,7 +878,7 @@ class NexisViewModel @JvmOverloads constructor(
         _healthReport.value = LunarCrashGuard.runSelfCheck(getApplication())
         viewModelScope.launch {
             val report = _healthReport.value
-            val summary = if (report.overallHealthy) "All Lunar systems healthy" else "Check connection or memory"
+            val summary = if (report.overallHealthy) "All Zarb-AI systems healthy" else "Check connection or memory"
             _snackbarEvents.emit("Self-check complete · $summary")
         }
     }
@@ -843,7 +900,7 @@ class NexisViewModel @JvmOverloads constructor(
             return
         }
         val prompt = if (_gameCoachEnabled.value) {
-            "You are Lunar's live game coach. Look at what's on screen right now and give ONE short, actionable tip or next move (max 2 sentences)."
+            "You are Zarb-AI's live game coach. Look at what's on screen right now and give ONE short, actionable tip or next move (max 2 sentences)."
         } else {
             "Describe what is currently on my screen and help me with what I'm looking at."
         }
@@ -906,15 +963,17 @@ class NexisViewModel @JvmOverloads constructor(
         _codeOutput.value = ""
         activeCodeJob = viewModelScope.launch {
             try {
-                aiRepository.streamCodeStudio(
+                val outputText = aiRepository.streamCodeStudio(
                     selectedModel = settings.value.selectedModel,
                     language = language,
                     mode = mode,
                     codeContext = code,
                     userPrompt = prompt,
+                    safeGuardrails = settings.value.safeContentGuardrails,
                     onPartialText = { partial -> _codeOutput.value = partial },
                 )
-                repository.recordAiUsage(settings.value.selectedModel, isVoice = false)
+                val sentences = countSentences(prompt) + countSentences(outputText)
+                repository.recordAiUsage(settings.value.selectedModel, isVoice = false, sentenceCount = sentences)
                 recordCloudTurnUsage()
             } catch (e: CancellationException) {
                 throw e
@@ -984,9 +1043,45 @@ class NexisViewModel @JvmOverloads constructor(
     }
 
     fun selectModel(model: NexisModel) {
+        val hasPlan = hasUnlimitedPlan()
+        if (model.requiresPlan && !hasPlan) {
+            viewModelScope.launch {
+                _snackbarEvents.emit("${model.displayName} is under development (paid features are paused while developer is under 18). MAKI V2 is free for now!")
+            }
+            return
+        }
         viewModelScope.launch {
             repository.setSelectedModel(model)
-            _snackbarEvents.emit("Switched to ${model.displayName}")
+            _snackbarEvents.emit("Switched to ${model.resolvedDisplayName(hasPlan)}")
+        }
+    }
+
+    fun startFreeTrial() {
+        viewModelScope.launch {
+            repository.startFreeTrial()
+            _snackbarEvents.emit("Preview trial unlocked · Paid features remain under development (MAKI V2 is free for now).")
+        }
+    }
+
+    fun startFreeTrialAndSelectMakiV2() {
+        viewModelScope.launch {
+            repository.startFreeTrial()
+            repository.setSelectedModel(NexisModel.FLASH_LITE)
+            _snackbarEvents.emit("Switched to MAKI V2 (Free for now)!")
+        }
+    }
+
+    fun subscribeProPlan() {
+        viewModelScope.launch {
+            repository.subscribeProPlan()
+            _snackbarEvents.emit("Plan preview activated · Paid billing is crossed out while under development.")
+        }
+    }
+
+    fun cancelSubscription() {
+        viewModelScope.launch {
+            repository.cancelPlanOrTrial()
+            _snackbarEvents.emit("Plan cancelled — switched to Free (1,000 sentences/day, resets at 12:00 AM local time).")
         }
     }
 
@@ -1038,6 +1133,14 @@ class NexisViewModel @JvmOverloads constructor(
         viewModelScope.launch { repository.setOrbStyle(style) }
     }
 
+    fun setCustomCupColor(argb: Int) {
+        viewModelScope.launch { repository.setCustomCupColor(argb) }
+    }
+
+    fun setCustomTopColor(argb: Int) {
+        viewModelScope.launch { repository.setCustomTopColor(argb) }
+    }
+
     fun setBackdropTheme(theme: LunarBackdropTheme) {
         viewModelScope.launch { repository.setBackdropTheme(theme) }
     }
@@ -1059,7 +1162,7 @@ class NexisViewModel @JvmOverloads constructor(
 
     fun previewVoiceProfile(profile: LunarVoiceProfile) {
         voiceController.speak(
-            text = "Hey, what's up? I'm Lunar, tuned to the ${profile.label} voice profile.",
+            text = "Hey, what's up? I'm Zarb-AI, the better version of Lunar, tuned to the ${profile.label} voice profile.",
             rate = profile.rate,
             pitch = profile.pitch,
         )
@@ -1258,6 +1361,7 @@ class NexisViewModel @JvmOverloads constructor(
                     aspect = aspect,
                     quality = quality,
                     photorealBoost = photorealBoost,
+                    safeGuardrails = currentSettings.safeContentGuardrails,
                 )
                 val replyText = if (sourceImageUri != null) {
                     "Here is your edited image: **${imgResult.caption}**"
@@ -1291,6 +1395,11 @@ class NexisViewModel @JvmOverloads constructor(
                         )
                     }
                 }
+                repository.recordAiUsage(
+                    model = currentSettings.selectedModel,
+                    isVoice = false,
+                    sentenceCount = countSentences(displayPrompt) + 1,
+                )
                 recordCloudTurnUsage()
                 _generationState.value = GenerationUiState.Idle
             } catch (e: CancellationException) {
@@ -1315,7 +1424,7 @@ class NexisViewModel @JvmOverloads constructor(
             label = "AI image ready to edit",
         )
         viewModelScope.launch {
-            _snackbarEvents.emit("Attached image — tell Lunar how you want to edit it!")
+            _snackbarEvents.emit("Attached image — tell Zarb-AI how you want to edit it!")
         }
     }
 
@@ -1331,9 +1440,9 @@ class NexisViewModel @JvmOverloads constructor(
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
-                        put(MediaStore.Images.Media.DISPLAY_NAME, "Lunar_${System.currentTimeMillis()}.png")
+                        put(MediaStore.Images.Media.DISPLAY_NAME, "ZarbAI_${System.currentTimeMillis()}.png")
                         put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Lunar")
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Zarb AI")
                         put(MediaStore.Images.Media.IS_PENDING, 1)
                     }
                     val resolver = app.contentResolver
@@ -1343,12 +1452,12 @@ class NexisViewModel @JvmOverloads constructor(
                         values.clear()
                         values.put(MediaStore.Images.Media.IS_PENDING, 0)
                         resolver.update(destUri, values, null, null)
-                        _snackbarEvents.emit("Saved to Photos / Lunar")
+                        _snackbarEvents.emit("Saved to Photos / Zarb AI")
                     } else {
                         _snackbarEvents.emit("Could not save to Photos.")
                     }
                 } else {
-                    _snackbarEvents.emit("Image saved inside Lunar chat history.")
+                    _snackbarEvents.emit("Image saved inside Zarb-AI chat history.")
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Failed saving image to gallery", e)
@@ -1555,15 +1664,43 @@ class NexisViewModel @JvmOverloads constructor(
         is PhoneCommand.SetAlarm -> "Set alarm for ${command.hour}:${command.minute.toString().padStart(2, '0')}"
         is PhoneCommand.SetTimer -> "Set timer for ${command.seconds}s"
         is PhoneCommand.OpenSettings -> "Open ${command.section} settings"
-        is PhoneCommand.AdjustVolume -> "Adjust volume (${command.mode})"
+        is PhoneCommand.AdjustVolume -> "Adjust ${command.stream} volume (${command.mode})"
+        is PhoneCommand.SetBrightness -> if (command.auto == true) "Adaptive brightness ON" else "Set brightness ${command.percent ?: 60}%"
+        is PhoneCommand.SetAutoRotate -> if (command.enabled) "Enable auto-rotate" else "Lock screen rotation"
+        is PhoneCommand.SetScreenTimeout -> "Screen timeout ${command.seconds}s"
+        is PhoneCommand.SetDoNotDisturb -> if (command.enabled) "Turn Do Not Disturb ON" else "Turn Do Not Disturb OFF"
+        is PhoneCommand.SetRingerMode -> "Set ringer to ${command.mode}"
+        is PhoneCommand.MediaControl -> "Media ${command.action}"
         is PhoneCommand.WebSearch -> "Search ${command.query}"
         is PhoneCommand.OpenUrl -> "Open ${command.url}"
         PhoneCommand.OpenCamera -> "Open camera"
-        is PhoneCommand.DialPhone -> "Dial ${command.number}"
+        PhoneCommand.RecordVideo -> "Record video"
+        is PhoneCommand.DialPhone -> "Call ${command.number}"
         is PhoneCommand.DraftSms -> "Draft message to ${command.target}"
         is PhoneCommand.DraftEmail -> "Draft email to ${command.to}"
+        is PhoneCommand.CreateCalendarEvent -> "Create event ${command.title}"
+        is PhoneCommand.ShareText -> "Share text"
         is PhoneCommand.OpenMaps -> "Navigate to ${command.query}"
         is PhoneCommand.PlayMedia -> "Play ${command.query}"
+    }
+
+    private fun buildDeviceContextSummary(): String {
+        val perms = actionExecutor.getPermissionsStatus().also { _permissionsStatus.value = it }
+        val appSample = _installedApps.value.take(18).joinToString(", ") { it.label }
+        val firebaseUser = Firebase.auth.currentUser
+        val signedInDisplayName = firebaseUser?.displayName?.trim().orEmpty()
+        val isOwner = firebaseUser?.email?.trim().equals("uwainporter341@gmail.com", ignoreCase = true)
+        return buildString {
+            // Privacy boundary: pass ONLY the Google account display name & owner match — NEVER user emails/UIDs
+            append("SignedInGoogleAccountName: ")
+                .append(if (signedInDisplayName.isNotBlank()) signedInDisplayName else "Not signed in (Guest)")
+            append(" | IsSignedInOwner: ").append(isOwner)
+            append(" | Permissions: ").append(perms.summaryForAi())
+            append(" | Flashlight=").append(if (_isFlashlightOn.value) "on" else "off")
+            if (appSample.isNotBlank()) {
+                append(" | Sample installed apps: ").append(appSample)
+            }
+        }
     }
 
     private fun executeAiTurn(
@@ -1658,10 +1795,12 @@ class NexisViewModel @JvmOverloads constructor(
                     attachmentType = attachmentType,
                     attachmentMimeType = attachmentMimeType,
                     directBitmap = directBitmap,
+                    deviceContextSummary = buildDeviceContextSummary(),
                     streamingEnabled = currentSettings.streamingEnabled,
                     onPartialText = { partial, modelUsed ->
                         val cleaned = if (partial.contains("[[")) {
                             partial
+                                .replace(Regex("\\[\\[ACTION:.*?\\]\\]"), "")
                                 .replace(Regex("\\[\\[ACTION:.*$"), "")
                                 .replace(Regex("\\[\\[WEB_SEARCH:[^\\]]*\\]\\]?"), "")
                                 .replace(Regex("\\[\\[WEB_IMAGE:([^\\]]+)\\]\\]"), "\n*(Searching online for $1...)*\n")
@@ -1670,9 +1809,10 @@ class NexisViewModel @JvmOverloads constructor(
                         } else {
                             partial
                         }
+                        val modelShort = modelUsed.resolvedShortName(hasUnlimitedPlan())
                         _generationState.value = GenerationUiState.Streaming(
                             text = cleaned,
-                            modelLabel = if (directBitmap != null) "${modelUsed.shortName} · Screen" else modelUsed.shortName,
+                            modelLabel = if (directBitmap != null) "$modelShort · Screen" else modelShort,
                         )
                         if (isVoice && cleaned.isNotBlank()) {
                             voiceController.updateStreamingResponse(cleaned)
@@ -1681,28 +1821,50 @@ class NexisViewModel @JvmOverloads constructor(
                 )
 
                 val parsed = actionExecutor.extractAiAction(result.text.trim())
-                var executedSuffix = ""
-                if (parsed.command != null) {
-                    val actionResult = actionExecutor.execute(parsed.command)
+                val executedNotes = mutableListOf<String>()
+                for (cmd in parsed.commands) {
+                    val actionResult = actionExecutor.execute(cmd)
                     _isFlashlightOn.value = actionExecutor.isFlashlightOn
                     _lastActionResult.value = actionResult
-                    executedSuffix = "\n\n**${actionResult.actionTitle}** — ${actionResult.detail}"
+                    executedNotes += "**${actionResult.actionTitle}** — ${actionResult.detail}"
                     _snackbarEvents.emit("${actionResult.actionTitle} · ${actionResult.detail}")
                 }
+                if (parsed.commands.isNotEmpty()) refreshPermissionsStatus()
+                val executedSuffix = if (executedNotes.isNotEmpty()) {
+                    "\n\n" + executedNotes.joinToString("\n")
+                } else {
+                    ""
+                }
 
-                val replyText = (parsed.cleanText + executedSuffix).trim()
+                val guestCountNow = if (currentUserId.isBlank() && !skipInsertingUserMessage) {
+                    repository.incrementGuestMessagesSent()
+                } else {
+                    0
+                }
+                val guestSignInNotice = if (currentUserId.isBlank() &&
+                    !isVoice &&
+                    guestCountNow >= GUEST_SIGN_IN_PROMPT_THRESHOLD &&
+                    (guestCountNow == GUEST_SIGN_IN_PROMPT_THRESHOLD || guestCountNow % 10 == 0)
+                ) {
+                    "\n\n---\n❄️ **Quick Sign-In Reminder:** You've sent **$guestCountNow messages** without signing in! " +
+                        "Open **Settings → Google Account Sign-In** if you'd like to sign in (Zarb-AI only reads your Google account name to know who you are — nothing else)."
+                } else {
+                    ""
+                }
+
+                val replyText = (parsed.cleanText + executedSuffix + guestSignInNotice).trim()
                 if (replyText.isBlank()) {
-                    val emptyMsg = "Lunar returned an empty response. Please try again."
+                    val emptyMsg = "Zarb-AI returned an empty response. Please try again."
                     _generationState.value = GenerationUiState.Error(emptyMsg)
                     if (isVoice) voiceController.setError(emptyMsg)
                     return@launch
                 }
 
                 val modelBadge = buildString {
-                    append(result.usedModel.shortName)
+                    append(result.usedModel.resolvedShortName(hasUnlimitedPlan()))
                     if (directBitmap != null) append(" · Screen")
                     if (result.usedFallback) append(" (fallback)")
-                    if (parsed.command != null) append(" · Action")
+                    if (parsed.commands.isNotEmpty()) append(" · Device")
                 }
 
                 val conversationId = conversationIdDeferred?.await()
@@ -1727,7 +1889,8 @@ class NexisViewModel @JvmOverloads constructor(
                     _ephemeralMessages.update { it + aiMsg }
                 }
 
-                repository.recordAiUsage(result.usedModel, isVoice = isVoice)
+                val totalSentences = countSentences(promptText) + countSentences(replyText)
+                repository.recordAiUsage(result.usedModel, isVoice = isVoice, sentenceCount = totalSentences)
                 recordCloudTurnUsage()
                 _generationState.value = GenerationUiState.Idle
 

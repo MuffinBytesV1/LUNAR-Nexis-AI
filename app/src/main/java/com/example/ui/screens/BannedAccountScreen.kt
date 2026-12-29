@@ -37,6 +37,7 @@ import com.example.ui.components.LunarSpaceBackdrop
 import com.example.ui.theme.NexisBlack
 import com.example.ui.theme.NexisCharcoal
 import com.example.ui.theme.NexisError
+import com.example.ui.theme.NexisFrostWhite
 import com.example.ui.theme.NexisSerifFontFamily
 import com.example.ui.theme.NexisTextMuted
 import com.example.ui.theme.NexisTextPrimary
@@ -105,7 +106,7 @@ fun BannedAccountScreen(
                 )
 
                 Text(
-                    text = "This account has been banned from Lunar by an administrator.",
+                    text = "This account has been banned from Zarb-AI by an administrator.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = NexisTextSecondary,
                     textAlign = TextAlign.Center,
@@ -152,7 +153,7 @@ fun BannedAccountScreen(
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = NexisError,
-                        contentColor = NexisTextPrimary,
+                        contentColor = NexisFrostWhite,
                     ),
                     modifier = Modifier
                         .fillMaxWidth()

@@ -5,8 +5,14 @@ import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -24,13 +30,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.outlined.Chat
@@ -47,9 +55,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -76,13 +81,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -92,23 +100,33 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
 import com.example.data.cloud.UserAccountRepository
 import com.example.data.cloud.authStateFlow
+import com.example.data.cloud.onGoogleSignInClicked
 import com.example.data.cloud.signOutGoogle
 import com.example.data.diagnostics.DevicePerformanceProfile
 import com.example.data.diagnostics.LocalDevicePerformance
 import com.example.data.diagnostics.PerformanceTier
+import com.example.data.preferences.FREE_DAILY_SENTENCE_LIMIT
+import com.example.data.preferences.LunarOrbStyle
 import com.example.data.preferences.LunarVisualState
+import com.example.data.voice.VoicePhase
+import com.example.data.voice.WakeWordHolder
+import com.example.ui.components.FeatureTutorialDialog
 import com.example.ui.components.NexisBrandMark
+import com.example.ui.components.ZarbSpaceSantaLogo
+import com.example.ui.components.rememberDeviceGravityTilt
 import com.example.ui.screens.AdminConsoleScreen
 import com.example.ui.screens.BannedAccountScreen
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.CodeStudioScreen
-import com.example.ui.screens.LunarAuthScreen
 import com.example.ui.screens.MoneyConverterScreen
+import com.example.ui.screens.MuffinSplashScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VoiceScreen
 import com.example.ui.theme.NexisBlack
+import com.example.ui.theme.NexisBorderSubtle
 import com.example.ui.theme.NexisCharcoal
+import com.example.ui.theme.NexisCosmosNight
 import com.example.ui.theme.NexisError
 import com.example.ui.theme.NexisObsidian
 import com.example.ui.theme.NexisOrange
@@ -165,44 +183,56 @@ fun NexisApp(
 
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
+    val activeUid = user?.uid.orEmpty()
+    var splashComplete by rememberSaveable { mutableStateOf(false) }
 
-    if (user == null) {
-        NexisTheme {
-            LunarAuthScreen(
-                onAuthSuccess = { /* AuthStateListener drives navigation */ },
-            )
-        }
-    } else {
-        key(user.uid) {
-            val viewModel: NexisViewModel = viewModel(
-                key = user.uid,
-                factory = viewModelFactory {
-                    initializer {
-                        val app = checkNotNull(this[APPLICATION_KEY]) as Application
-                        val databaseId = app.getString(R.string.firestore_database_id)
-                        val firestore = FirebaseFirestore.getInstance(databaseId)
-                        NexisViewModel(
-                            application = app,
-                            currentUserId = user.uid,
-                            accountRepository = UserAccountRepository(firestore),
-                        )
-                    }
-                },
-            )
-            AuthenticatedNexisApp(
-                signedInEmail = user.email,
-                googlePhotoUrl = user.photoUrl?.toString(),
-                wakeEvent = wakeEvent,
-                onWakeEventConsumed = onWakeEventConsumed,
-                viewModel = viewModel,
-            )
+    Crossfade(
+        targetState = splashComplete,
+        animationSpec = tween(durationMillis = 420),
+        label = "splashToApp",
+    ) { ready ->
+        if (!ready) {
+            NexisTheme {
+                MuffinSplashScreen(
+                    onFinished = { splashComplete = true },
+                )
+            }
+        } else {
+            key(activeUid) {
+                val viewModel: NexisViewModel = viewModel(
+                    key = "zarb_$activeUid",
+                    factory = viewModelFactory {
+                        initializer {
+                            val app = checkNotNull(this[APPLICATION_KEY]) as Application
+                            val databaseId = app.getString(R.string.firestore_database_id)
+                            val firestore = FirebaseFirestore.getInstance(databaseId)
+                            NexisViewModel(
+                                application = app,
+                                currentUserId = activeUid,
+                                accountRepository = UserAccountRepository(firestore),
+                            )
+                        }
+                    },
+                )
+                AuthenticatedNexisApp(
+                    isGuest = activeUid.isBlank(),
+                    signedInEmail = user?.email,
+                    signedInDisplayName = user?.displayName,
+                    googlePhotoUrl = user?.photoUrl?.toString(),
+                    wakeEvent = wakeEvent,
+                    onWakeEventConsumed = onWakeEventConsumed,
+                    viewModel = viewModel,
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun AuthenticatedNexisApp(
+    isGuest: Boolean,
     signedInEmail: String?,
+    signedInDisplayName: String?,
     googlePhotoUrl: String?,
     wakeEvent: Pair<Long, String?>? = null,
     onWakeEventConsumed: () -> Unit = {},
@@ -229,6 +259,7 @@ private fun AuthenticatedNexisApp(
     val healthReport by viewModel.healthReport.collectAsStateWithLifecycle()
     val isFlashlightOn by viewModel.isFlashlightOn.collectAsStateWithLifecycle()
     val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
+    val permissionsStatus by viewModel.permissionsStatus.collectAsStateWithLifecycle()
     val lastActionResult by viewModel.lastActionResult.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val cloudAccountState by viewModel.cloudAccountState.collectAsStateWithLifecycle()
@@ -241,6 +272,7 @@ private fun AuthenticatedNexisApp(
     val feedbackEntries by viewModel.feedbackEntries.collectAsStateWithLifecycle()
     val exportSummary by viewModel.exportSummary.collectAsStateWithLifecycle()
     val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
+    val showTutorialDialog by viewModel.showTutorialDialog.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -250,21 +282,19 @@ private fun AuthenticatedNexisApp(
     var isHalfWindow by remember { mutableStateOf(false) }
     var showDesktopExitDialog by remember { mutableStateOf(false) }
 
-    val syncedAccount = (cloudAccountState as? com.example.ui.viewmodel.CloudAccountUiState.Success)?.account
-    val effectiveTier = syncedAccount?.effectiveUsageTier(globalConfig) ?: (globalConfig?.defaultUsageTier ?: "unlimited")
-    val effectiveLimit = syncedAccount?.effectiveDailyLimit(globalConfig) ?: (globalConfig?.defaultDailyLimit ?: 15L)
-    val usedToday = syncedAccount?.usedTodayCount() ?: 0L
+    val hasPlan = viewModel.hasUnlimitedPlan()
     val memberBadgeText = when {
-        viewModel.isAdmin -> "Lunar Owner · Admin"
-        effectiveTier == "limited" -> "Lunar Member · $usedToday / $effectiveLimit today"
-        else -> "Lunar Member · Unlimited"
+        viewModel.isAdmin -> "Zarb-AI Owner · Admin"
+        settings.isTrialActive -> "Zarb-AI · MAKI V2 Free For Now"
+        settings.planStatus == "pro" && !settings.planCancelled -> "Zarb-AI · Active"
+        else -> "Zarb-AI Free · ${settings.sentencesUsedToday} / $FREE_DAILY_SENTENCE_LIMIT sentences"
     }
     val usageSummaryText = when {
-        viewModel.isAdmin -> "Owner access · Unlimited turns (∞)"
-        effectiveTier == "limited" -> "$usedToday / $effectiveLimit daily AI turns used"
-        else -> "No app-side daily cap · ∞ turns"
+        viewModel.isAdmin -> "Owner access · Unlimited sentences (∞)"
+        hasPlan -> "MAKI V2 unlocked (free for now) · Paid tiers in development"
+        else -> "${settings.sentencesUsedToday} / $FREE_DAILY_SENTENCE_LIMIT daily sentences · Resets 12:00 AM"
     }
-    val usageTileValue = if (!viewModel.isAdmin && effectiveTier == "limited") "$usedToday/$effectiveLimit" else "∞"
+    val usageTileValue = if (hasPlan) "∞" else "${settings.sentencesUsedToday}/$FREE_DAILY_SENTENCE_LIMIT"
 
     LaunchedEffect(Unit) {
         viewModel.snackbarEvents.collect { message ->
@@ -290,6 +320,15 @@ private fun AuthenticatedNexisApp(
         }
     }
 
+    var lastHandledWakeAt by remember { mutableStateOf(wakeWordState.lastTriggeredAt) }
+    LaunchedEffect(wakeWordState.lastTriggeredAt) {
+        if (wakeWordState.lastTriggeredAt > lastHandledWakeAt) {
+            lastHandledWakeAt = wakeWordState.lastTriggeredAt
+            viewModel.handleWakeLaunch(WakeWordHolder.consumePendingPrompt())
+        }
+    }
+
+    val syncedAccount = (cloudAccountState as? com.example.ui.viewmodel.CloudAccountUiState.Success)?.account
     // Gate banned non-admin users behind a clear full-screen notice
     if (!viewModel.isAdmin && syncedAccount?.isBanned == true) {
         NexisTheme {
@@ -308,9 +347,9 @@ private fun AuthenticatedNexisApp(
         return
     }
 
-    // Handle system Back on secondary tabs to return gracefully
+    // Handle system Back on secondary screens to return gracefully
     BackHandler(enabled = destination != NexisDestination.CHAT) {
-        if (destination == NexisDestination.ADMIN) {
+        if (destination == NexisDestination.ADMIN || destination == NexisDestination.SETTINGS) {
             viewModel.navigateTo(NexisDestination.PROFILE)
         } else {
             viewModel.navigateTo(NexisDestination.CHAT)
@@ -339,12 +378,16 @@ private fun AuthenticatedNexisApp(
         settings.orbStyleId,
         settings.backdropThemeId,
         settings.vfxPresetId,
+        settings.customCupColorArgb,
+        settings.customTopColorArgb,
         settings.desktopWindowMode,
     ) {
         LunarVisualState(
             orbStyle = settings.orbStyle,
             backdropTheme = settings.backdropTheme,
             vfxPreset = settings.vfxPreset,
+            customCupColorArgb = settings.customCupColorArgb,
+            customTopColorArgb = settings.customTopColorArgb,
             desktopWindowMode = settings.desktopWindowMode,
         )
     }
@@ -360,7 +403,7 @@ private fun AuthenticatedNexisApp(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (isHalfWindow) Color(0xFF0A0D16) else NexisBlack),
+                .background(if (isHalfWindow) NexisObsidian else NexisBlack),
             contentAlignment = Alignment.Center,
         ) {
             val showDesktopChrome = maxWidth >= 700.dp || settings.desktopWindowMode
@@ -376,7 +419,7 @@ private fun AuthenticatedNexisApp(
                 label = "desktopHeight",
             )
             val windowCorner = if (showDesktopChrome && isHalfWindow) 18.dp else 0.dp
-            val accentColor = settings.orbStyle.accentColor
+            val accentColor = settings.effectiveTopColor
 
             val windowModifier = if (showDesktopChrome && isHalfWindow) {
                 Modifier
@@ -433,50 +476,6 @@ private fun AuthenticatedNexisApp(
                                 shape = RoundedCornerShape(16.dp),
                                 snackbarData = data,
                             )
-                        }
-                    },
-                    bottomBar = {
-                        if (!useRail) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(NexisObsidian),
-                            ) {
-                                HorizontalDivider(color = NexisCharcoal, thickness = 1.dp)
-                                NavigationBar(
-                                    containerColor = NexisObsidian,
-                                    tonalElevation = 0.dp,
-                                    windowInsets = if (isHalfWindow) WindowInsets(0, 0, 0, 0) else WindowInsets.navigationBars,
-                                ) {
-                                    NavTabs.forEach { tab ->
-                                        val selected = tab.destination == destination
-                                        NavigationBarItem(
-                                            selected = selected,
-                                            onClick = { viewModel.navigateTo(tab.destination) },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = if (selected) tab.activeIcon else tab.inactiveIcon,
-                                                    contentDescription = tab.destination.label,
-                                                )
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = tab.destination.label,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                )
-                                            },
-                                            colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = accentColor,
-                                                selectedTextColor = accentColor,
-                                                unselectedIconColor = NexisTextMuted,
-                                                unselectedTextColor = NexisTextMuted,
-                                                indicatorColor = accentColor.copy(alpha = 0.16f),
-                                            ),
-                                            modifier = Modifier.testTag("nav_${tab.destination.route}"),
-                                        )
-                                    }
-                                }
-                            }
                         }
                     },
                 ) { innerPadding ->
@@ -549,7 +548,13 @@ private fun AuthenticatedNexisApp(
                                 dictationActive = dictationActive,
                                 isFlashlightOn = isFlashlightOn,
                                 installedApps = installedApps,
+                                permissionsStatus = permissionsStatus,
                                 lastActionResult = lastActionResult,
+                                userPhotoUrl = googlePhotoUrl ?: syncedAccount?.photoUrl,
+                                isGuest = isGuest,
+                                hasUnlimitedPlan = hasPlan,
+                                onStartFreeTrial = viewModel::startFreeTrialAndSelectMakiV2,
+                                onOpenTutorial = viewModel::openTutorial,
                                 onComposerTextChange = viewModel::updateComposerText,
                                 onAttachMedia = viewModel::setAttachedMedia,
                                 onStartVoiceNote = viewModel::startVoiceNoteRecording,
@@ -562,12 +567,18 @@ private fun AuthenticatedNexisApp(
                                 onSpeakMessage = viewModel::speakMessage,
                                 onSelectModel = viewModel::selectModel,
                                 onExecuteCommand = { viewModel.executePhoneCommand(it, logInChat = true) },
+                                onRefreshPermissions = viewModel::refreshPermissionsStatus,
+                                onOpenPermissionSetting = viewModel::openPermissionSetting,
                                 onLaunchApp = viewModel::launchInstalledApp,
                                 onDismissActionResult = viewModel::dismissLastActionResult,
                                 onNewChat = viewModel::startNewChat,
                                 onOpenConversation = viewModel::openConversation,
                                 onDeleteConversation = viewModel::deleteConversation,
                                 onOpenVoiceMode = { viewModel.navigateTo(NexisDestination.VOICE) },
+                                onOpenProfile = { viewModel.navigateTo(NexisDestination.PROFILE) },
+                                onOpenCodeStudio = { viewModel.navigateTo(NexisDestination.CODE) },
+                                onOpenConverter = { viewModel.navigateTo(NexisDestination.CONVERT) },
+                                onOpenSettings = { viewModel.navigateTo(NexisDestination.SETTINGS) },
                                 onGenerateImage = viewModel::generateAiImage,
                                 onSaveGeneratedImage = viewModel::saveGeneratedImageToGallery,
                                 onEditGeneratedImage = viewModel::attachGeneratedImageForEditing,
@@ -584,6 +595,7 @@ private fun AuthenticatedNexisApp(
                                 gameCoachIntervalSeconds = gameCoachIntervalSeconds,
                                 isFlashlightOn = isFlashlightOn,
                                 installedApps = installedApps,
+                                permissionsStatus = permissionsStatus,
                                 onToggleMic = viewModel::toggleVoiceListening,
                                 onSubmitTextPrompt = viewModel::submitVoicePrompt,
                                 onReplayLast = viewModel::replayLastVoiceResponse,
@@ -597,8 +609,14 @@ private fun AuthenticatedNexisApp(
                                 onStopWakeWord = viewModel::stopWakeWord,
                                 onAnalyzeScreen = viewModel::analyzeCurrentScreen,
                                 onExecuteCommand = { viewModel.executePhoneCommand(it, logInChat = true) },
+                                onRefreshPermissions = viewModel::refreshPermissionsStatus,
+                                onOpenPermissionSetting = viewModel::openPermissionSetting,
                                 onLaunchApp = viewModel::launchInstalledApp,
                                 onOpenChat = { viewModel.navigateTo(NexisDestination.CHAT) },
+                                onOpenProfile = { viewModel.navigateTo(NexisDestination.PROFILE) },
+                                onOpenCodeStudio = { viewModel.navigateTo(NexisDestination.CODE) },
+                                onOpenConverter = { viewModel.navigateTo(NexisDestination.CONVERT) },
+                                onOpenSettings = { viewModel.navigateTo(NexisDestination.SETTINGS) },
                                 onNotify = viewModel::notifyMessage,
                             )
 
@@ -613,10 +631,14 @@ private fun AuthenticatedNexisApp(
                                     viewModel.askLunarFromTool("Help me expand or improve this code:\n\n$snippet")
                                 },
                                 onNotify = viewModel::notifyMessage,
+                                onBack = { viewModel.navigateTo(NexisDestination.CHAT) },
+                                modifier = Modifier.navigationBarsPadding(),
                             )
 
                             NexisDestination.CONVERT -> MoneyConverterScreen(
                                 onAskLunar = viewModel::askLunarFromTool,
+                                onBack = { viewModel.navigateTo(NexisDestination.CHAT) },
+                                modifier = Modifier.navigationBarsPadding(),
                             )
 
                             NexisDestination.PROFILE -> ProfileScreen(
@@ -634,6 +656,17 @@ private fun AuthenticatedNexisApp(
                                 isExporting = isExporting,
                                 onUpdateProfile = viewModel::updateProfile,
                                 onOpenAdminConsole = { viewModel.navigateTo(NexisDestination.ADMIN) },
+                                onBack = { viewModel.navigateTo(NexisDestination.CHAT) },
+                                onOpenSettings = { viewModel.navigateTo(NexisDestination.SETTINGS) },
+                                onConnectGoogle = {
+                                    onGoogleSignInClicked(
+                                        context = context,
+                                        credentialManager = credentialManager,
+                                        onAuthSuccess = { viewModel.notifyMessage("Google Cloud Sync connected") },
+                                        onAuthError = { msg -> viewModel.notifyMessage(msg) },
+                                        scope = scope,
+                                    )
+                                },
                                 onSignOut = {
                                     signOutGoogle(
                                         credentialManager = credentialManager,
@@ -647,6 +680,9 @@ private fun AuthenticatedNexisApp(
                                 onSetFontScale = viewModel::setFontScale,
                                 onToggleHighContrast = viewModel::setHighContrastBorders,
                                 onToggleReducedMotion = viewModel::setReducedMotion,
+                                onStartFreeTrial = viewModel::startFreeTrial,
+                                onSubscribeProPlan = viewModel::subscribeProPlan,
+                                onCancelPlan = viewModel::cancelSubscription,
                                 onSubmitFeedback = viewModel::submitFeedback,
                                 onClearAllConversations = viewModel::clearAllConversations,
                                 onGenerateExport = viewModel::generateDataExport,
@@ -675,6 +711,7 @@ private fun AuthenticatedNexisApp(
                                         onGiveAllLimited = { limit -> viewModel.giveAllLimited(limit) },
                                         onResetAllUsage = { viewModel.resetAllUsage() },
                                         onClearCommandOutput = viewModel::clearAdminCommandOutput,
+                                        modifier = Modifier.navigationBarsPadding(),
                                     )
                                 } else {
                                     LaunchedEffect(Unit) {
@@ -688,9 +725,13 @@ private fun AuthenticatedNexisApp(
                                 wakeWordState = wakeWordState,
                                 performanceProfile = viewModel.performanceProfile,
                                 healthReport = healthReport,
+                                signedInEmail = signedInEmail,
+                                signedInDisplayName = signedInDisplayName,
+                                hasUnlimitedPlan = hasPlan,
                                 onSelectModel = viewModel::selectModel,
                                 onSelectResponseStyle = viewModel::selectResponseStyle,
                                 onToggleStreaming = viewModel::setStreamingEnabled,
+                                onToggleSafeGuardrails = viewModel::setSafeGuardrails,
                                 onToggleAutoSpeak = viewModel::setAutoSpeak,
                                 onSpeechRateChange = viewModel::setSpeechRate,
                                 onSpeechPitchChange = viewModel::setSpeechPitch,
@@ -701,6 +742,8 @@ private fun AuthenticatedNexisApp(
                                 onToggleAutoOptimize = viewModel::setAutoOptimizeLowEnd,
                                 onToggleHighContrast = viewModel::setHighContrastBorders,
                                 onSelectOrbStyle = viewModel::setOrbStyle,
+                                onSelectCupColor = viewModel::setCustomCupColor,
+                                onSelectTopColor = viewModel::setCustomTopColor,
                                 onSelectBackdropTheme = viewModel::setBackdropTheme,
                                 onSelectVfxPreset = viewModel::setVfxPreset,
                                 onSelectVoiceProfile = viewModel::setVoiceProfile,
@@ -712,7 +755,26 @@ private fun AuthenticatedNexisApp(
                                 onResetStuckServices = viewModel::resetStuckServices,
                                 onClearHistory = viewModel::clearAllConversations,
                                 onResetPreferences = viewModel::resetPreferences,
+                                onSignInGoogle = {
+                                    onGoogleSignInClicked(
+                                        context = context,
+                                        credentialManager = credentialManager,
+                                        onAuthSuccess = { viewModel.notifyMessage("Signed in with Google") },
+                                        onAuthError = { msg -> viewModel.notifyMessage(msg) },
+                                        scope = scope,
+                                    )
+                                },
+                                onSignOutGoogle = {
+                                    signOutGoogle(
+                                        credentialManager = credentialManager,
+                                        scope = scope,
+                                        onBeforeSignOut = { viewModel.prepareForSignOut() },
+                                    )
+                                },
+                                onOpenTutorial = viewModel::openTutorial,
                                 onOpenProfile = { viewModel.navigateTo(NexisDestination.PROFILE) },
+                                onBack = { viewModel.navigateTo(NexisDestination.CHAT) },
+                                modifier = Modifier.navigationBarsPadding(),
                             )
                         }
                     }
@@ -720,18 +782,51 @@ private fun AuthenticatedNexisApp(
                 }
             }
 
+            val isListeningAny = wakeWordState.isActive ||
+                voiceState.phase == VoicePhase.LISTENING ||
+                dictationActive
+            val isHearingSpeechNow = wakeWordState.isHearingSpeech ||
+                wakeWordState.rmsLevel > 0.24f ||
+                (voiceState.phase == VoicePhase.LISTENING && voiceState.amplitude > 0.18f) ||
+                dictationActive
+
+            AnimatedVisibility(
+                visible = isListeningAny,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 56.dp, end = 12.dp),
+            ) {
+                CornerListeningMuffinOverlay(
+                    muffinType = settings.orbStyle,
+                    cupColor = settings.effectiveCupColor,
+                    topColor = settings.effectiveTopColor,
+                    isHearingSpeech = isHearingSpeechNow,
+                    speechEnergy = maxOf(wakeWordState.rmsLevel, voiceState.amplitude),
+                    tiltEnabled = !settings.reducedMotion,
+                    onClick = { viewModel.navigateTo(NexisDestination.VOICE) },
+                )
+            }
+
+            if (showTutorialDialog) {
+                FeatureTutorialDialog(
+                    onDismiss = { viewModel.dismissTutorial() },
+                    onOpenSettingsSignIn = { viewModel.navigateTo(NexisDestination.SETTINGS) },
+                )
+            }
+
             if (showDesktopExitDialog) {
                 AlertDialog(
                     onDismissRequest = { showDesktopExitDialog = false },
                     containerColor = NexisCharcoal,
                     shape = RoundedCornerShape(24.dp),
-                    title = { Text("Close Lunar?", color = NexisTextPrimary) },
+                    title = { Text("Close Zarb-AI?", color = NexisTextPrimary) },
                     text = {
                         Text(
                             text = if (settings.desktopWindowMode) {
                                 "You can exit Desktop Window Mode to return to mobile layout, or close the app."
                             } else {
-                                "Do you want to close Lunar?"
+                                "Do you want to close Zarb-AI?"
                             },
                             color = NexisTextSecondary,
                         )
@@ -774,6 +869,77 @@ private fun AuthenticatedNexisApp(
 }
 
 @Composable
+private fun CornerListeningMuffinOverlay(
+    muffinType: LunarOrbStyle,
+    cupColor: Color,
+    topColor: Color,
+    isHearingSpeech: Boolean,
+    speechEnergy: Float,
+    tiltEnabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val tilt by rememberDeviceGravityTilt(enabled = tiltEnabled)
+    val durationMs = if (isHearingSpeech) 115 else 1080
+    val shakeTransition = rememberInfiniteTransition(label = "cornerListeningShake")
+    val shakeWave by shakeTransition.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = durationMs, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "cornerShakeWave",
+    )
+
+    val shakeAngle = if (isHearingSpeech) {
+        shakeWave * (11f + speechEnergy.coerceIn(0f, 1f) * 6f)
+    } else {
+        shakeWave * 4.5f
+    }
+    val offsetX = if (isHearingSpeech) (shakeWave * 3.2f).toInt() else (shakeWave * 1.1f).toInt()
+    val offsetY = if (isHearingSpeech) (-kotlin.math.abs(shakeWave) * 3.5f).toInt() else 0
+
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = NexisCosmosNight.copy(alpha = 0.90f),
+        border = BorderStroke(
+            width = if (isHearingSpeech) 2.dp else 1.25.dp,
+            color = if (isHearingSpeech) topColor else topColor.copy(alpha = 0.55f),
+        ),
+        shadowElevation = if (isHearingSpeech) 10.dp else 4.dp,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .size(54.dp)
+            .offset { IntOffset(offsetX, offsetY) }
+            .semantics {
+                contentDescription = if (isHearingSpeech) {
+                    "Zarb-AI hearing you speak — tap for Voice Mode"
+                } else {
+                    "Zarb-AI listening for Hey Zarb — tap for Voice Mode"
+                }
+            }
+            .testTag("corner_listening_muffin"),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            ZarbSpaceSantaLogo(
+                size = 40.dp,
+                glowEnergy = if (isHearingSpeech) 0.9f else 0.3f,
+                tiltDegrees = tilt.tiltAngleDeg + shakeAngle,
+                modifier = Modifier.graphicsLayer {
+                    val s = if (isHearingSpeech) 1.07f else 1f
+                    scaleX = s
+                    scaleY = s
+                },
+            )
+        }
+    }
+}
+
+@Composable
 private fun DesktopWindowChromeBar(
     isHalfWindow: Boolean,
     accentColor: Color,
@@ -786,7 +952,7 @@ private fun DesktopWindowChromeBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color(0xFF0D0E14)),
+            .background(NexisObsidian),
     ) {
         Row(
             modifier = Modifier
@@ -796,26 +962,29 @@ private fun DesktopWindowChromeBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Iconic Mac/Windows traffic-light controls: Red (Close), Dark Yellow (Minimize), Green (Half/Split Toggle)
+            // macOS-style window controls: Red (Exit), Dark Orange (Minimize), Green (Close / Window Toggle)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 TrafficLightDot(
                     color = Color(0xFFFF5F57),
-                    description = "Close Lunar window",
+                    symbol = "×",
+                    description = "Exit Zarb-AI",
                     tag = "desktop_close_button",
                     onClick = onCloseClick,
                 )
                 TrafficLightDot(
-                    color = Color(0xFFFEBC2E),
-                    description = "Minimize Lunar window",
+                    color = Color(0xFFE65100),
+                    symbol = "−",
+                    description = "Minimize Zarb-AI window",
                     tag = "desktop_minimize_button",
                     onClick = onMinimizeClick,
                 )
                 TrafficLightDot(
                     color = Color(0xFF28C840),
-                    description = if (isHalfWindow) "Maximize Lunar window" else "Half-window split mode",
+                    symbol = if (isHalfWindow) "⤢" else "×",
+                    description = if (isHalfWindow) "Maximize Zarb-AI window" else "Close split / compact window",
                     tag = "desktop_half_toggle_button",
                     onClick = onToggleHalfWindow,
                 )
@@ -827,7 +996,7 @@ private fun DesktopWindowChromeBar(
             ) {
                 NexisBrandMark(size = 18.dp)
                 Text(
-                    text = "Lunar · Desktop",
+                    text = "Zarb-AI · Desktop",
                     style = MaterialTheme.typography.labelLarge,
                     color = NexisTextPrimary,
                 )
@@ -847,13 +1016,14 @@ private fun DesktopWindowChromeBar(
                 )
             }
         }
-        HorizontalDivider(color = NexisCharcoal, thickness = 1.dp)
+        HorizontalDivider(color = NexisBorderSubtle, thickness = 1.dp)
     }
 }
 
 @Composable
 private fun TrafficLightDot(
     color: Color,
+    symbol: String,
     description: String,
     tag: String,
     onClick: () -> Unit,
@@ -869,12 +1039,21 @@ private fun TrafficLightDot(
             .testTag(tag),
     ) {
         Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(14.dp)
+                .size(16.dp)
                 .clip(CircleShape)
                 .background(color)
-                .border(0.75.dp, Color.Black.copy(alpha = 0.32f), CircleShape),
-        )
+                .border(0.8.dp, Color.Black.copy(alpha = 0.28f), CircleShape),
+        ) {
+            Text(
+                text = symbol,
+                color = Color.Black.copy(alpha = 0.65f),
+                fontSize = 10.sp,
+                lineHeight = 10.sp,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -907,12 +1086,12 @@ private fun FirebaseSetupNoticeScreen() {
                     modifier = Modifier.size(44.dp),
                 )
                 Text(
-                    text = "Lunar Setup Needed",
+                    text = "Zarb-AI Setup Needed",
                     style = MaterialTheme.typography.headlineSmall,
                     color = NexisTextPrimary,
                 )
                 Text(
-                    text = "This APK was built without app/google-services.json, so Firebase and Google Sign-In are turned off.\n\nIn GitHub, open Settings → Secrets and variables → Actions, add a secret named GOOGLE_SERVICES_JSON containing your app/google-services.json file, push or re-run the workflow, and install the new Lunar-Finished.apk.",
+                    text = "This APK was built without app/google-services.json, so Firebase and Google Sign-In are turned off.\n\nIn GitHub, open Settings → Secrets and variables → Actions, add a secret named GOOGLE_SERVICES_JSON containing your app/google-services.json file, push or re-run the workflow, and install the new ZarbAI-Finished.apk.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = NexisTextSecondary,
                 )

@@ -19,11 +19,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,13 +30,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -51,7 +50,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -68,21 +66,19 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -99,12 +95,12 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
@@ -113,27 +109,30 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.R
+import com.example.data.actions.DevicePermissionsStatus
 import com.example.data.actions.InstalledAppInfo
 import com.example.data.actions.PhoneActionResult
 import com.example.data.actions.PhoneCommand
@@ -142,75 +141,50 @@ import com.example.data.ai.ImageQualityOption
 import com.example.data.ai.NexisModel
 import com.example.data.local.ConversationEntity
 import com.example.data.local.MessageEntity
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.preferences.LunarOrbStyle
+import com.example.data.preferences.FREE_DAILY_SENTENCE_LIMIT
+import com.example.data.preferences.GUEST_SIGN_IN_PROMPT_THRESHOLD
 import com.example.data.preferences.NexisUserSettings
 import com.example.data.voice.VoiceNotePlayer
 import com.example.data.voice.VoiceNoteRecordingState
-import com.example.data.voice.VoicePhase
-import com.example.ui.viewmodel.ChatAttachment
+import com.example.ui.components.ChristmasMoonArtwork
+import com.example.ui.components.EclipseAssistantBackdrop
+import com.example.ui.components.EclipseNavigationMenuSheet
+import com.example.ui.components.EclipseTopHeader
+import com.example.ui.components.EclipseTouchVfxOverlay
 import com.example.ui.components.IcyComposerOverlay
-import com.example.ui.components.LunarFireBadge
-import com.example.ui.components.LunarSpaceBackdrop
-import com.example.ui.components.NexisBrandMark
 import com.example.ui.components.NexisFormattedMessage
-import com.example.ui.components.NexisOrb
-import com.example.ui.components.NexisTypingDots
 import com.example.ui.components.PhoneActionsSheet
-import kotlinx.coroutines.delay
-import com.example.ui.theme.LocalNexisVisualExtras
+import com.example.ui.components.drawGlassSpecularSheen
+import com.example.ui.components.rememberDeviceGravityTilt
+import com.example.ui.components.rememberVfxClockSeconds
+import com.example.ui.theme.EclipseRimCore
+import com.example.ui.theme.EclipseRimLight
 import com.example.ui.theme.NexisBlack
+import com.example.ui.theme.NexisBorderSubtle
 import com.example.ui.theme.NexisCharcoal
 import com.example.ui.theme.NexisError
 import com.example.ui.theme.NexisErrorContainer
+import com.example.ui.theme.NexisFrostWhite
 import com.example.ui.theme.NexisOrange
 import com.example.ui.theme.NexisOrangeBright
 import com.example.ui.theme.NexisOrangeContainer
 import com.example.ui.theme.NexisOrangeCore
-import com.example.ui.theme.NexisOrangeDeep
-import com.example.ui.theme.NexisSerifFontFamily
 import com.example.ui.theme.NexisSurfaceElevated
 import com.example.ui.theme.NexisSurfaceHigh
 import com.example.ui.theme.NexisTextMuted
 import com.example.ui.theme.NexisTextPrimary
 import com.example.ui.theme.NexisTextSecondary
 import com.example.ui.theme.NexisUserBubble
+import com.example.ui.viewmodel.ChatAttachment
 import com.example.ui.viewmodel.GenerationUiState
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlinx.coroutines.delay
 
-private data class StarterPrompt(
-    val label: String,
-    val prompt: String,
-    val icon: ImageVector,
-)
-
-private val StarterPrompts = listOf(
-    StarterPrompt(
-        label = "Create realistic photo",
-        prompt = "Generate an extremely realistic photo of a golden hour mountain lake reflecting snow-capped peaks.",
-        icon = Icons.Filled.AutoAwesome,
-    ),
-    StarterPrompt(
-        label = "Spark an idea",
-        prompt = "Give me three bold, minimalist concepts for a personal productivity ritual.",
-        icon = Icons.Outlined.Lightbulb,
-    ),
-    StarterPrompt(
-        label = "Draft & refine",
-        prompt = "Help me write a concise, memorable introduction for a design portfolio.",
-        icon = Icons.Outlined.EditNote,
-    ),
-    StarterPrompt(
-        label = "Write clean code",
-        prompt = "Show a clean Kotlin coroutine pattern for retrying a flaky network request with backoff.",
-        icon = Icons.Outlined.Code,
-    ),
+private val QuickStarterChips = listOf(
+    "Today & Weather" to "What day, date, time, and weather is it today?",
+    "Create photo" to "Generate a photorealistic snowy mountain cabin glowing warmly under a bright Christmas full moon.",
+    "Send online pic" to "Send me a real picture of snowy pine trees from online.",
+    "Phone control" to "Set my screen brightness to 60% and turn on Do Not Disturb.",
+    "Write code" to "Show a clean Kotlin coroutine retry helper with exponential backoff.",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -227,7 +201,13 @@ fun ChatScreen(
     dictationActive: Boolean,
     isFlashlightOn: Boolean,
     installedApps: List<InstalledAppInfo>,
+    permissionsStatus: DevicePermissionsStatus = DevicePermissionsStatus(),
     lastActionResult: PhoneActionResult?,
+    userPhotoUrl: String? = null,
+    isGuest: Boolean = false,
+    hasUnlimitedPlan: Boolean = settings.hasActivePlan,
+    onStartFreeTrial: () -> Unit = {},
+    onOpenTutorial: () -> Unit = {},
     onComposerTextChange: (String) -> Unit,
     onAttachMedia: (ChatAttachment?) -> Unit,
     onStartVoiceNote: () -> Unit,
@@ -240,12 +220,18 @@ fun ChatScreen(
     onSpeakMessage: (String) -> Unit,
     onSelectModel: (NexisModel) -> Unit,
     onExecuteCommand: (PhoneCommand) -> Unit,
+    onRefreshPermissions: () -> Unit = {},
+    onOpenPermissionSetting: (String) -> Unit = {},
     onLaunchApp: (InstalledAppInfo) -> Unit,
     onDismissActionResult: () -> Unit,
     onNewChat: () -> Unit,
     onOpenConversation: (Long) -> Unit,
     onDeleteConversation: (Long) -> Unit,
     onOpenVoiceMode: () -> Unit,
+    onOpenProfile: () -> Unit = {},
+    onOpenCodeStudio: () -> Unit = {},
+    onOpenConverter: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     onGenerateImage: (prompt: String, sourceImageUri: String?, aspect: ImageAspectOption, quality: ImageQualityOption, photorealBoost: Boolean) -> Unit,
     onSaveGeneratedImage: (String) -> Unit,
     onEditGeneratedImage: (String) -> Unit,
@@ -254,11 +240,10 @@ fun ChatScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val extras = LocalNexisVisualExtras.current
     val listState = rememberLazyListState()
 
     var showModelSheet by remember { mutableStateOf(false) }
-    var showHistorySheet by remember { mutableStateOf(false) }
+    var showMenuSheet by remember { mutableStateOf(false) }
     var showActionsSheet by remember { mutableStateOf(false) }
     var showAttachSheet by remember { mutableStateOf(false) }
     var showImageStudioSheet by remember { mutableStateOf(false) }
@@ -293,108 +278,95 @@ fun ChatScreen(
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (granted) {
-            onToggleDictation()
-        } else {
-            onNotify("Microphone permission is needed for voice dictation.")
-        }
+        if (granted) onToggleDictation()
+        else onNotify("Microphone permission is needed for voice dictation.")
     }
 
     val voiceNotePermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (granted) {
-            onStartVoiceNote()
-        } else {
-            onNotify("Microphone permission is needed to record a voice note.")
-        }
+        if (granted) onStartVoiceNote()
+        else onNotify("Microphone permission is needed to record a voice note.")
+    }
+
+    val callPhonePermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) {
+        onRefreshPermissions()
     }
 
     val isGenerating = generationState is GenerationUiState.Thinking ||
         generationState is GenerationUiState.GeneratingImage ||
         generationState is GenerationUiState.Streaming
 
-    // Reactive keystroke ignition pulse: lights up the star, backdrop & composer every time you type!
     val keystrokePulse = remember { Animatable(0f) }
     LaunchedEffect(composerText) {
         if (composerText.isNotEmpty()) {
             keystrokePulse.snapTo(1f)
-            keystrokePulse.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 620),
-            )
+            keystrokePulse.animateTo(0f, animationSpec = tween(550))
         }
     }
     val baseEnergy = when {
         isGenerating -> 0.85f
         dictationActive -> 0.90f
-        composerText.isNotEmpty() -> 0.56f
+        composerText.isNotEmpty() -> 0.45f
         else -> 0f
     }
     val smoothBaseEnergy by animateFloatAsState(
         targetValue = baseEnergy,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 200f),
-        label = "chatBaseEnergy",
+        label = "assistantEnergy",
     )
-    val aiGlowEnergy = (smoothBaseEnergy + keystrokePulse.value * 0.44f).coerceIn(0f, 1f)
+    val aiGlowEnergy = (smoothBaseEnergy + keystrokePulse.value * 0.35f).coerceIn(0f, 1f)
 
-    // Instant zero-lag scroll on every new message or streaming update
     val streamLen = (generationState as? GenerationUiState.Streaming)?.text?.length ?: 0
     LaunchedEffect(messages.size, generationState is GenerationUiState.Thinking, generationState is GenerationUiState.GeneratingImage) {
-        val totalItems = messages.size + (if (isGenerating || generationState is GenerationUiState.Error) 1 else 0)
-        if (totalItems > 0) {
-            listState.animateScrollToItem(totalItems - 1)
-        }
+        val total = messages.size + (if (isGenerating || generationState is GenerationUiState.Error) 1 else 0)
+        if (total > 0) listState.animateScrollToItem(total - 1)
     }
     LaunchedEffect(streamLen / 24, streamLen > 0) {
         if (streamLen > 0) {
-            val lastIdx = messages.size
-            if (lastIdx >= 0) {
-                listState.scrollToItem(index = lastIdx, scrollOffset = 100_000)
-            }
+            listState.scrollToItem(index = messages.size, scrollOffset = 100_000)
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(NexisBlack),
-    ) {
-        // Photorealistic Andromeda Galaxy + ringed gas giant + planets + cascading shooting stars
-        LunarSpaceBackdrop(
-            energy = aiGlowEnergy,
-            scrimAlpha = 0.36f,
-            showMeteors = true,
-            modifier = Modifier.fillMaxSize(),
-        )
+    val modelPillLabel = settings.selectedModel.resolvedShortName(hasUnlimitedPlan)
+
+    EclipseTouchVfxOverlay(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(NexisBlack),
+        ) {
+            EclipseAssistantBackdrop(
+                energy = aiGlowEnergy,
+                modifier = Modifier.fillMaxSize(),
+            )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 760.dp)
-                .align(Alignment.TopCenter),
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars),
         ) {
-            // Hybrid ChatGPT centered model pill top bar
-            ChatTopBar(
-                selectedModel = settings.selectedModel,
-                glowEnergy = aiGlowEnergy,
-                onOpenHistory = { showHistorySheet = true },
-                onOpenModelSelector = { showModelSheet = true },
-                onOpenActions = { showActionsSheet = true },
-                onNewChat = onNewChat,
-                conversationCount = conversations.size,
+            EclipseTopHeader(
+                title = "Zarb-AI",
+                onLeadingClick = onOpenProfile,
+                leadingContentDescription = "Open Profile",
+                leadingTestTag = "chat_profile_button",
+                onTrailingClick = { showMenuSheet = true },
+                trailingContentDescription = "Open menu and history",
+                trailingTestTag = "chat_history_button",
             )
 
-            // Quick confirmation chip when Nexis runs a device command
+            // Subtle phone-command confirmation banner when executed
             AnimatedVisibility(visible = lastActionResult != null) {
                 lastActionResult?.let { action ->
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = if (action.success) NexisOrangeContainer else NexisErrorContainer,
-                        border = BorderStroke(
-                            1.dp,
-                            if (action.success) NexisOrangeBright.copy(alpha = 0.55f) else NexisError.copy(alpha = 0.55f),
-                        ),
+                        border = BorderStroke(1.dp, if (action.success) NexisOrangeBright.copy(alpha = 0.5f) else NexisError.copy(alpha = 0.5f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -403,68 +375,138 @@ fun ChatScreen(
                             modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Bolt,
-                                contentDescription = null,
-                                tint = if (action.success) NexisOrangeCore else NexisError,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            Icon(Icons.Filled.Bolt, contentDescription = null, tint = if (action.success) NexisOrangeCore else NexisError, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = action.actionTitle,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = NexisTextPrimary,
-                                )
-                                Text(
-                                    text = action.detail,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = NexisTextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                            Text(
+                                text = "${action.actionTitle} · ${action.detail}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NexisTextPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            val permKey = action.needsPermissionSetting
+                            if (permKey != null) {
+                                TextButton(
+                                    onClick = {
+                                        if (permKey == "call_phone") {
+                                            callPhonePermLauncher.launch(Manifest.permission.CALL_PHONE)
+                                        } else {
+                                            onOpenPermissionSetting(permKey)
+                                        }
+                                    },
+                                ) {
+                                    Text("Allow", color = NexisOrangeBright)
+                                }
                             }
                             IconButton(onClick = onDismissActionResult) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "Dismiss action status",
-                                    tint = NexisTextSecondary,
-                                    modifier = Modifier.size(16.dp),
-                                )
+                                Icon(Icons.Filled.Close, contentDescription = "Dismiss", tint = NexisTextSecondary, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
                 }
             }
 
-            // Main conversation canvas
+            // Message feed or minimalist glowing orb hero
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
                 if (messages.isEmpty() && !isGenerating && generationState !is GenerationUiState.Error) {
-                    ChatEmptyHero(
-                        displayName = settings.displayName,
-                        glowEnergy = aiGlowEnergy,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        val tilt by rememberDeviceGravityTilt(enabled = !settings.reducedMotion)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(172.dp)
+                                .clip(CircleShape)
+                                .clickable { onOpenVoiceMode() }
+                                .testTag("chat_hero_orb"),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .drawBehind {
+                                        if (size.minDimension <= 0f) return@drawBehind
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(
+                                                    settings.effectiveTopColor.copy(alpha = 0.24f + aiGlowEnergy * 0.18f),
+                                                    settings.effectiveCupColor.copy(alpha = 0.18f + aiGlowEnergy * 0.14f),
+                                                    Color.Transparent,
+                                                ),
+                                            ),
+                                        )
+                                    },
+                            )
+                            ChristmasMoonArtwork(
+                                energy = aiGlowEnergy,
+                                tiltDegrees = tilt.tiltAngleDeg,
+                                size = 148.dp,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "Zarb-AI",
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 23.sp,
+                            ),
+                            color = NexisTextPrimary,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "The Better Version Of Lunar · Ask anything or tap the moon for Voice",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NexisTextSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (!hasUnlimitedPlan) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                onClick = { showModelSheet = true },
+                                shape = RoundedCornerShape(50),
+                                color = NexisSurfaceHigh.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, settings.effectiveTopColor.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("chat_free_sentence_badge"),
+                            ) {
+                                Text(
+                                    text = "${settings.sentencesUsedToday} / $FREE_DAILY_SENTENCE_LIMIT free sentences · Resets 12 AM",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = settings.effectiveTopColor,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                )
+                            }
+                        }
+                    }
                 } else {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("chat_message_list"),
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         items(messages, key = { it.id }) { message ->
                             val isLastModel = message.role == "model" && message == messages.lastOrNull()
                             if (message.role == "user") {
-                                UserMessageBubble(message = message)
+                                ScreenshotUserBubble(
+                                    message = message,
+                                    userPhotoUrl = userPhotoUrl,
+                                )
                             } else {
-                                // Claude-style borderless editorial AI response on open warm canvas
-                                AssistantEditorialMessage(
+                                ScreenshotAssistantBubble(
                                     message = message,
                                     canRegenerate = isLastModel && !isGenerating,
                                     onCopy = {
@@ -475,92 +517,178 @@ fun ChatScreen(
                                     onRegenerate = onRegenerateLast,
                                     onSaveImage = onSaveGeneratedImage,
                                     onEditImage = onEditGeneratedImage,
+                                    onNotify = onNotify,
                                 )
                             }
                         }
 
                         if (generationState is GenerationUiState.Thinking) {
-                            item(key = "maki_thinking") {
-                                ThinkingIndicatorRow(modelLabel = settings.selectedModel.shortName)
+                            item(key = "thinking") {
+                                ScreenshotThinkingCard()
                             }
                         } else if (generationState is GenerationUiState.GeneratingImage) {
-                            item(key = "lunar_image_generating") {
-                                ImageGeneratingPlaceholderCard(prompt = generationState.prompt)
+                            item(key = "image_gen") {
+                                ScreenshotImageGeneratingCard(prompt = generationState.prompt)
                             }
                         } else if (generationState is GenerationUiState.Streaming) {
-                            item(key = "maki_streaming") {
-                                StreamingEditorialMessage(
-                                    text = generationState.text,
-                                    modelLabel = generationState.modelLabel,
-                                )
+                            item(key = "streaming") {
+                                ScreenshotStreamingCard(text = generationState.text)
                             }
                         }
 
                         if (generationState is GenerationUiState.Error) {
-                            item(key = "maki_error") {
-                                ErrorMessageBanner(
-                                    message = generationState.message,
-                                    onRetry = onRegenerateLast,
-                                    onDismiss = onDismissError,
-                                )
+                            item(key = "error") {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = NexisErrorContainer,
+                                    border = BorderStroke(1.dp, NexisError.copy(alpha = 0.5f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("chat_error_banner"),
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Text(
+                                            text = generationState.message,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = NexisTextPrimary,
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TextButton(onClick = onRegenerateLast) {
+                                                Text("Retry", color = NexisOrangeBright)
+                                            }
+                                            TextButton(onClick = onDismissError) {
+                                                Text("Dismiss", color = NexisTextSecondary)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // ChatGPT-style horizontal prompt chips right above composer when chat is empty
+            // 20-message guest sign-in prompt banner
+            AnimatedVisibility(visible = isGuest && settings.guestMessagesSent >= GUEST_SIGN_IN_PROMPT_THRESHOLD) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = NexisSurfaceHigh,
+                    border = BorderStroke(1.dp, NexisOrangeCore.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                        .testTag("guest_signin_prompt_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Sign in with Google (${settings.guestMessagesSent} guest msgs sent)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = NexisTextPrimary,
+                            )
+                            Text(
+                                text = "Go to Settings → Google Sign-In. Zarb-AI only knows your Google account name.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NexisTextSecondary,
+                            )
+                        }
+                        Surface(
+                            onClick = onOpenSettings,
+                            shape = RoundedCornerShape(50),
+                            color = NexisOrangeCore,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("guest_signin_settings_cta"),
+                        ) {
+                            Text(
+                                text = "Settings",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = NexisFrostWhite,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Starter chips when conversation is empty
             AnimatedVisibility(visible = messages.isEmpty() && !isGenerating) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    StarterPrompts.forEach { starter ->
+                    Surface(
+                        onClick = onOpenTutorial,
+                        shape = RoundedCornerShape(50),
+                        color = NexisOrangeContainer,
+                        border = BorderStroke(1.dp, NexisOrange.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("chat_tutorial_chip"),
+                    ) {
+                        Text(
+                            text = "Tutorial",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = NexisOrangeBright,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        )
+                    }
+                    QuickStarterChips.forEach { (label, prompt) ->
                         Surface(
-                            onClick = { onSendMessage(starter.prompt) },
+                            onClick = { onSendMessage(prompt) },
                             shape = RoundedCornerShape(50),
-                            color = NexisCharcoal.copy(alpha = 0.92f),
-                            border = BorderStroke(1.dp, extras.borderColor),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("starter_${starter.label.lowercase().replace(' ', '_')}"),
+                            color = NexisSurfaceHigh.copy(alpha = 0.94f),
+                            border = BorderStroke(1.dp, NexisBorderSubtle),
+                            modifier = Modifier.minimumInteractiveComponentSize(),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = starter.icon,
-                                    contentDescription = null,
-                                    tint = NexisOrangeBright,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = starter.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = NexisTextPrimary,
-                                    maxLines = 1,
-                                )
-                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = NexisTextPrimary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            )
                         }
                     }
                 }
             }
 
-            // Snappy floating ChatGPT/Claude bottom composer that lights up as you text
-            ChatInputArea(
+            // Subtle centered dots indicator mirroring the screenshot above the composer card
+            StatusDotIndicator(
+                active = isGenerating || dictationActive,
+                modifier = Modifier
+                    .align(Alignment.Start)
+                    .padding(start = 20.dp, bottom = 6.dp, top = 2.dp),
+            )
+
+            // Signature glowing warm amber-orange bottom composer card matching screenshot
+            GlowingAmberComposerCard(
                 composerText = composerText,
                 attachedMedia = attachedMedia,
                 voiceNoteRecording = voiceNoteRecording,
                 isGenerating = isGenerating,
                 dictationActive = dictationActive,
                 glowEnergy = aiGlowEnergy,
+                modelPillLabel = modelPillLabel,
                 onComposerTextChange = onComposerTextChange,
                 onOpenAttachSheet = { showAttachSheet = true },
+                onPickCameraPhoto = {
+                    photoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                onPickGallery = {
+                    photoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                    )
+                },
+                onOpenModelSheet = { showModelSheet = true },
                 onRemoveMedia = { onAttachMedia(null) },
                 onStopVoiceNote = onStopVoiceNote,
                 onCancelVoiceNote = onCancelVoiceNote,
@@ -569,20 +697,37 @@ fun ChatScreen(
                         context,
                         Manifest.permission.RECORD_AUDIO,
                     ) == PackageManager.PERMISSION_GRANTED
-                    if (granted) {
-                        onToggleDictation()
-                    } else {
-                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    }
+                    if (granted) onToggleDictation()
+                    else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 },
                 onVoiceModeClick = onOpenVoiceMode,
                 onSendClick = { onSendMessage(null) },
                 onStopClick = onStopGeneration,
             )
         }
+        }
     }
 
-    // Photo / Video / Voice Recording attachment sheet
+    if (showMenuSheet) {
+        EclipseNavigationMenuSheet(
+            title = "Zarb-AI",
+            conversations = conversations,
+            activeConversationId = activeConversationId,
+            onDismiss = { showMenuSheet = false },
+            onNewChat = onNewChat,
+            onOpenAssistant = { /* already here */ },
+            onOpenVoice = onOpenVoiceMode,
+            onOpenProfile = onOpenProfile,
+            onOpenCodeStudio = onOpenCodeStudio,
+            onOpenConverter = onOpenConverter,
+            onOpenPhoneControls = { showActionsSheet = true },
+            onOpenSettings = onOpenSettings,
+            onOpenTutorial = onOpenTutorial,
+            onOpenConversation = onOpenConversation,
+            onDeleteConversation = onDeleteConversation,
+        )
+    }
+
     if (showAttachSheet) {
         ModalBottomSheet(
             onDismissRequest = { showAttachSheet = false },
@@ -597,116 +742,58 @@ fun ChatScreen(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Text("Add to Chat", style = MaterialTheme.typography.headlineSmall, color = NexisTextPrimary)
                 Text(
-                    text = "Send to Lunar",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = NexisTextPrimary,
-                )
-                Text(
-                    text = "Lunar can inspect photos, watch & listen to videos, hear voice notes or audio clips, and pull live info & pictures from the web (media under 18 MB).",
+                    "Attach photos, videos, or voice notes, or generate photorealistic images.",
                     style = MaterialTheme.typography.bodySmall,
                     color = NexisTextSecondary,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    AttachOptionTile(
-                        icon = Icons.Filled.Image,
-                        label = "Photo",
-                        onClick = {
-                            showAttachSheet = false
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        modifier = Modifier.weight(1f).testTag("attach_option_photo"),
-                    )
-                    AttachOptionTile(
-                        icon = Icons.Filled.Videocam,
-                        label = "Video",
-                        onClick = {
-                            showAttachSheet = false
-                            videoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                            )
-                        },
-                        modifier = Modifier.weight(1f).testTag("attach_option_video"),
-                    )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AttachTile(Icons.Filled.Image, "Photo", Modifier.weight(1f).testTag("attach_option_photo")) {
+                        showAttachSheet = false
+                        photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                    AttachTile(Icons.Filled.Videocam, "Video", Modifier.weight(1f).testTag("attach_option_video")) {
+                        showAttachSheet = false
+                        videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                    }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    AttachOptionTile(
-                        icon = Icons.Filled.Mic,
-                        label = "Voice Note",
-                        onClick = {
-                            showAttachSheet = false
-                            val granted = ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.RECORD_AUDIO,
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (granted) onStartVoiceNote()
-                            else voiceNotePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        },
-                        modifier = Modifier.weight(1f).testTag("attach_option_voice_note"),
-                    )
-                    AttachOptionTile(
-                        icon = Icons.Filled.GraphicEq,
-                        label = "Audio Clip",
-                        onClick = {
-                            showAttachSheet = false
-                            audioPickerLauncher.launch("audio/*")
-                        },
-                        modifier = Modifier.weight(1f).testTag("attach_option_audio_file"),
-                    )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AttachTile(Icons.Filled.Mic, "Voice Note", Modifier.weight(1f).testTag("attach_option_voice_note")) {
+                        showAttachSheet = false
+                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (granted) onStartVoiceNote() else voiceNotePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                    AttachTile(Icons.Filled.GraphicEq, "Audio Clip", Modifier.weight(1f).testTag("attach_option_audio_file")) {
+                        showAttachSheet = false
+                        audioPickerLauncher.launch("audio/*")
+                    }
                 }
                 Surface(
                     onClick = {
                         showAttachSheet = false
                         showImageStudioSheet = true
                     },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = NexisOrangeContainer,
-                    border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.65f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("attach_option_ai_image_studio"),
+                    border = BorderStroke(1.dp, NexisOrange.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth().testTag("attach_option_ai_image_studio"),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(NexisOrangeBright.copy(alpha = 0.22f)),
+                            modifier = Modifier.size(38.dp).clip(CircleShape).background(NexisOrange.copy(alpha = 0.25f)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
-                                contentDescription = "Create realistic AI image",
-                                tint = NexisOrangeBright,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = NexisOrangeBright, modifier = Modifier.size(19.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
+                            Text("Create AI Image", style = MaterialTheme.typography.titleSmall, color = NexisTextPrimary)
                             Text(
-                                text = "Create Realistic AI Image",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = NexisTextPrimary,
-                            )
-                            Text(
-                                text = if (attachedMedia?.type == "image") {
-                                    "Transform or edit your attached photo with Nano Banana"
-                                } else {
-                                    "Generate photorealistic scenes in 1:1, 16:9, or 9:16"
-                                },
+                                if (attachedMedia?.type == "image") "Transform your attached photo" else "Generate photorealistic scenes",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NexisTextSecondary,
                             )
@@ -732,13 +819,11 @@ fun ChatScreen(
         )
     }
 
-    // Model selector sheet
     if (showModelSheet) {
         ModalBottomSheet(
             onDismissRequest = { showModelSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = NexisCharcoal,
-            contentColor = NexisTextPrimary,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
             Column(
@@ -748,100 +833,71 @@ fun ChatScreen(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Text("Select Mode", style = MaterialTheme.typography.headlineSmall, color = NexisTextPrimary)
                 Text(
-                    text = "Choose Lunar Model",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = NexisTextPrimary,
+                    text = "MAKI V2 is Free for now! · 1,000 free sentences/day (resets 12 AM local time)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NexisOrangeCore,
                 )
                 Text(
-                    text = "All 3 models are tuned for extreme hyper-speed streaming with instant failover.",
+                    text = "Paid Plans: 1-week free trial · $1/mo intro · $2/mo after trial",
+                    style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.LineThrough),
+                    color = NexisTextMuted,
+                )
+                Text(
+                    text = "Features that are paid for are going to be under development for years because I'm a minor — I'm not even 18 yet.",
                     style = MaterialTheme.typography.bodySmall,
                     color = NexisTextSecondary,
                 )
-                Spacer(modifier = Modifier.height(6.dp))
                 NexisModel.entries.forEach { model ->
-                    val isSelected = model == settings.selectedModel
+                    val selected = model == settings.selectedModel
+                    val label = model.resolvedDisplayName(hasUnlimitedPlan)
                     Surface(
                         onClick = {
                             onSelectModel(model)
                             showModelSheet = false
                         },
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isSelected) NexisOrangeContainer else NexisSurfaceElevated,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isSelected) NexisOrangeBright else extras.borderColor,
-                        ),
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (selected) NexisOrangeContainer else NexisSurfaceElevated,
+                        border = BorderStroke(1.dp, if (selected) NexisOrange else NexisBorderSubtle),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
                             .testTag("model_option_${model.name.lowercase()}"),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            modifier = Modifier.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isSelected) NexisOrange.copy(alpha = 0.25f)
-                                        else NexisSurfaceHigh
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = if (isSelected) NexisOrangeCore else NexisTextSecondary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text(
-                                        text = model.displayName,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = NexisTextPrimary,
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = if (isSelected) NexisOrangeBright.copy(alpha = 0.20f) else NexisSurfaceHigh,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (isSelected) NexisOrangeBright.copy(alpha = 0.65f) else extras.borderColor,
-                                        ),
-                                    ) {
-                                        Text(
-                                            text = model.speedTier,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            ),
-                                            color = if (isSelected) NexisOrangeBright else NexisTextSecondary,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                        )
+                                    Text(label, style = MaterialTheme.typography.titleSmall, color = NexisTextPrimary)
+                                    if (model == NexisModel.FLASH_LITE) {
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = Color(0xFFDCFCE7),
+                                            border = BorderStroke(1.dp, Color(0xFF16A34A)),
+                                        ) {
+                                            Text(
+                                                text = "Free for now",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFF15803D),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            )
+                                        }
                                     }
                                 }
                                 Text(
-                                    text = model.tagline,
+                                    text = model.resolvedTagline(hasUnlimitedPlan),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = NexisTextSecondary,
                                 )
                             }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = "Selected model",
-                                    tint = NexisOrangeBright,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                            if (selected) {
+                                Icon(Icons.Filled.Check, contentDescription = "Selected", tint = NexisOrangeBright, modifier = Modifier.size(20.dp))
                             }
                         }
                     }
@@ -850,155 +906,14 @@ fun ChatScreen(
         }
     }
 
-    // Conversation history sheet
-    if (showHistorySheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showHistorySheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = NexisCharcoal,
-            contentColor = NexisTextPrimary,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "Conversations",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = NexisTextPrimary,
-                    )
-                    Surface(
-                        onClick = {
-                            onNewChat()
-                            showHistorySheet = false
-                        },
-                        shape = RoundedCornerShape(50),
-                        color = NexisOrangeContainer,
-                        border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.55f)),
-                        modifier = Modifier.testTag("history_new_chat_button"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = null,
-                                tint = NexisOrangeCore,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = "New Chat",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = NexisOrangeCore,
-                            )
-                        }
-                    }
-                }
-
-                if (conversations.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.History,
-                            contentDescription = null,
-                            tint = NexisTextMuted,
-                            modifier = Modifier.size(34.dp),
-                        )
-                        Text(
-                            text = "No saved conversations yet",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = NexisTextSecondary,
-                        )
-                        Text(
-                            text = "Start chatting with Lunar and your threads will appear here.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NexisTextMuted,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(340.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(conversations, key = { it.id }) { convo ->
-                            val isActive = convo.id == activeConversationId
-                            Surface(
-                                onClick = {
-                                    onOpenConversation(convo.id)
-                                    showHistorySheet = false
-                                },
-                                shape = RoundedCornerShape(18.dp),
-                                color = if (isActive) NexisOrangeContainer else NexisSurfaceElevated,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isActive) NexisOrangeBright.copy(alpha = 0.65f) else extras.borderColor,
-                                ),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = convo.title,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = NexisTextPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = formatTimestamp(convo.updatedAt),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = NexisTextMuted,
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { onDeleteConversation(convo.id) },
-                                        modifier = Modifier.testTag("delete_conversation_${convo.id}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.DeleteOutline,
-                                            contentDescription = "Delete conversation",
-                                            tint = NexisTextMuted,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    // Phone Controls & App Launcher Sheet
     if (showActionsSheet) {
         PhoneActionsSheet(
             isFlashlightOn = isFlashlightOn,
             installedApps = installedApps,
-            onExecuteCommand = { onExecuteCommand(it) },
+            permissionsStatus = permissionsStatus,
+            onRefreshPermissions = onRefreshPermissions,
+            onOpenPermissionSetting = onOpenPermissionSetting,
+            onExecuteCommand = onExecuteCommand,
             onLaunchApp = onLaunchApp,
             onDismiss = { showActionsSheet = false },
         )
@@ -1006,352 +921,94 @@ fun ChatScreen(
 }
 
 @Composable
-private fun ChatTopBar(
-    selectedModel: NexisModel,
-    glowEnergy: Float,
-    onOpenHistory: () -> Unit,
-    onOpenModelSelector: () -> Unit,
-    onOpenActions: () -> Unit,
-    onNewChat: () -> Unit,
-    conversationCount: Int,
+private fun ScreenshotUserBubble(
+    message: MessageEntity,
+    userPhotoUrl: String?,
 ) {
-    val extras = LocalNexisVisualExtras.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        IconButton(
-            onClick = onOpenHistory,
-            modifier = Modifier.testTag("chat_history_button"),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Menu,
-                contentDescription = if (conversationCount > 0) "Open $conversationCount saved chats" else "Open conversations",
-                tint = NexisTextPrimary,
-                modifier = Modifier.size(23.dp),
-            )
-        }
-
-        // Centered ChatGPT-inspired model pill featuring Lunar's reactive glowing orange star mark
-        Surface(
-            onClick = onOpenModelSelector,
-            shape = RoundedCornerShape(50),
-            color = NexisCharcoal.copy(alpha = 0.88f + glowEnergy * 0.08f),
-            border = BorderStroke(
-                width = (1f + glowEnergy * 0.4f).dp,
-                color = if (glowEnergy > 0.08f) {
-                    NexisOrangeBright.copy(alpha = (0.35f + glowEnergy * 0.55f).coerceIn(0f, 0.92f))
-                } else {
-                    extras.borderColor
-                },
-            ),
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .drawBehind {
-                    if (glowEnergy > 0.05f) {
-                        drawRoundRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    NexisOrangeBright.copy(alpha = glowEnergy * 0.28f),
-                                    Color.Transparent,
-                                ),
-                                center = Offset(size.width / 2f, size.height / 2f),
-                                radius = size.width * 0.65f,
-                            ),
-                            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
-                        )
-                    }
-                }
-                .testTag("model_selector_chip"),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                NexisBrandMark(size = 18.dp, glowEnergy = glowEnergy)
-                LunarFireBadge(energy = glowEnergy, sizeDp = 18.dp, fontSizeSp = 12f)
-                Text(
-                    text = "Lunar",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = NexisSerifFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = NexisTextPrimary,
-                )
-                Text(
-                    text = selectedModel.shortName,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = NexisOrangeBright,
-                )
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = "Select AI model",
-                    tint = NexisTextSecondary,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = onOpenActions,
-                modifier = Modifier.testTag("chat_phone_actions_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Bolt,
-                    contentDescription = "Open phone controls",
-                    tint = NexisOrangeBright,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            IconButton(
-                onClick = onNewChat,
-                modifier = Modifier.testTag("new_chat_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.EditNote,
-                    contentDescription = "Start new conversation",
-                    tint = NexisTextPrimary,
-                    modifier = Modifier.size(23.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChatEmptyHero(
-    displayName: String,
-    glowEnergy: Float,
-    modifier: Modifier = Modifier,
-) {
-    val greeting = remember(displayName) {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val firstName = displayName.substringBefore(' ').ifBlank { "" }
-        val timeGreeting = when (hour) {
-            in 5..11 -> "Good morning"
-            in 12..17 -> "Good afternoon"
-            else -> "Good evening"
-        }
-        if (firstName.isNotBlank() && firstName != "Lunar" && firstName != "Nexis") "$timeGreeting, $firstName" else timeGreeting
-    }
-
-    Column(
-        modifier = modifier.padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        // Blazing Orange Star with reactive 🔥 fire badge right beside it
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            NexisOrb(
-                phase = if (glowEnergy > 0.35f) VoicePhase.LISTENING else VoicePhase.IDLE,
-                amplitude = glowEnergy * 0.55f,
-                energy = glowEnergy,
-                modifier = Modifier.size(182.dp),
-            )
-            LunarFireBadge(
-                energy = glowEnergy,
-                sizeDp = 42.dp,
-                fontSizeSp = 28f,
-                modifier = Modifier
-                    .padding(start = 2.dp)
-                    .testTag("hero_fire_badge"),
-            )
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = greeting,
-            style = MaterialTheme.typography.headlineLarge.copy(
-                fontFamily = NexisSerifFontFamily,
-                fontWeight = FontWeight.Medium,
-            ),
-            color = NexisTextPrimary,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "What can I help you with right now?",
-            style = MaterialTheme.typography.bodyLarge,
-            color = NexisTextSecondary,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-private fun UserMessageBubble(message: MessageEntity) {
     val context = LocalContext.current
     val playingUri by VoiceNotePlayer.playingUri.collectAsStateWithLifecycle()
     val effectiveType = message.attachmentType ?: if (!message.imageUri.isNullOrBlank()) "image" else null
+    val previewAvatar = if (LocalInspectionMode.current) painterResource(R.drawable.img_profile_avatar) else null
 
-    Column(
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.End,
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.Bottom,
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(16.dp),
             color = NexisUserBubble,
-            border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.25f)),
-            modifier = Modifier.widthIn(max = 310.dp),
+            border = BorderStroke(1.dp, Color(0xFFA2B8D8)),
+            modifier = Modifier.widthIn(max = 285.dp),
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (!message.imageUri.isNullOrBlank()) {
                     when (effectiveType) {
-                        "video" -> {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = NexisBlack.copy(alpha = 0.55f),
-                                border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.35f)),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(NexisOrangeContainer),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Videocam,
-                                            contentDescription = "Attached video",
-                                            tint = NexisOrangeCore,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                    Column {
-                                        Text("Video sent", style = MaterialTheme.typography.labelLarge, color = NexisTextPrimary)
-                                        Text("Analyzed by Lunar", style = MaterialTheme.typography.labelSmall, color = NexisTextMuted)
-                                    }
-                                }
-                            }
+                        "video" -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Filled.Videocam, contentDescription = "Video", tint = NexisOrangeBright, modifier = Modifier.size(20.dp))
+                            Text("Video attached", style = MaterialTheme.typography.labelMedium, color = NexisTextPrimary)
                         }
                         "audio" -> {
                             val isPlaying = playingUri == message.imageUri
-                            Surface(
-                                onClick = { VoiceNotePlayer.toggle(context, message.imageUri) },
-                                shape = RoundedCornerShape(14.dp),
-                                color = NexisBlack.copy(alpha = 0.55f),
-                                border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.45f)),
-                                modifier = Modifier.fillMaxWidth(),
+                            Row(
+                                modifier = Modifier.clickable { VoiceNotePlayer.toggle(context, message.imageUri) },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(NexisOrangeBright),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                            contentDescription = if (isPlaying) "Pause voice note" else "Play voice note",
-                                            tint = NexisBlack,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = if (isPlaying) "Playing voice note..." else "Voice recording",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = NexisTextPrimary,
-                                        )
-                                        Text(
-                                            text = "Tap to ${if (isPlaying) "pause" else "play"}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = NexisTextMuted,
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = Icons.Filled.GraphicEq,
-                                        contentDescription = null,
-                                        tint = NexisOrangeCore,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
+                                Icon(
+                                    imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = if (isPlaying) "Pause" else "Play",
+                                    tint = NexisOrangeBright,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    text = if (isPlaying) "Playing voice note..." else "Voice note",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = NexisTextPrimary,
+                                )
                             }
                         }
-                        else -> {
-                            AsyncImage(
-                                model = message.imageUri,
-                                contentDescription = "Attached image",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(160.dp)
-                                    .clip(RoundedCornerShape(16.dp)),
-                            )
-                        }
+                        else -> AsyncImage(
+                            model = message.imageUri,
+                            contentDescription = "Attached photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp)
+                                .clip(RoundedCornerShape(12.dp)),
+                        )
                     }
                 }
                 Text(
                     text = message.content,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NexisTextPrimary,
                 )
             }
         }
+        Spacer(modifier = Modifier.width(8.dp))
+        AsyncImage(
+            model = userPhotoUrl ?: R.drawable.img_profile_avatar,
+            contentDescription = "You",
+            placeholder = previewAvatar,
+            error = previewAvatar,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .border(1.dp, EclipseRimLight.copy(alpha = 0.45f), CircleShape),
+        )
     }
 }
 
 @Composable
-private fun AttachOptionTile(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = NexisSurfaceElevated,
-        border = BorderStroke(1.dp, NexisOrange.copy(alpha = 0.30f)),
-        modifier = modifier,
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 18.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(NexisOrangeContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, contentDescription = label, tint = NexisOrangeCore, modifier = Modifier.size(22.dp))
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = NexisTextPrimary,
-            )
-        }
-    }
-}
-
-/** Claude-meets-ChatGPT borderless editorial assistant reply floating on the open warm canvas. */
-@Composable
-private fun AssistantEditorialMessage(
+private fun ScreenshotAssistantBubble(
     message: MessageEntity,
     canRegenerate: Boolean,
     onCopy: () -> Unit,
@@ -1359,569 +1016,249 @@ private fun AssistantEditorialMessage(
     onRegenerate: () -> Unit,
     onSaveImage: (String) -> Unit,
     onEditImage: (String) -> Unit,
+    onNotify: (String) -> Unit,
 ) {
     var showFullScreenImage by remember { mutableStateOf(false) }
+    var reaction by remember { mutableIntStateOf(0) } // 1 = up, -1 = down
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.Start,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = NexisSurfaceHigh,
+            border = BorderStroke(1.dp, NexisBorderSubtle),
+            modifier = Modifier.widthIn(max = 318.dp),
         ) {
-            NexisBrandMark(size = 20.dp)
-            Text(
-                text = "Lunar",
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.5.sp,
-                ),
-                color = NexisTextPrimary,
-            )
-            if (message.modelLabel.isNotBlank()) {
-                Text(
-                    text = "· ${message.modelLabel}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NexisTextMuted,
-                )
-            }
-        }
-
-        if (message.attachmentType == "generated_image" && !message.imageUri.isNullOrBlank()) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = NexisSurfaceElevated,
-                border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showFullScreenImage = true }
-                    .testTag("generated_ai_image_card"),
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column {
+                if (message.attachmentType == "generated_image" && !message.imageUri.isNullOrBlank()) {
                     AsyncImage(
                         model = message.imageUri,
                         contentDescription = message.content,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(260.dp)
-                            .background(NexisBlack),
+                            .height(220.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showFullScreenImage = true }
+                            .testTag("generated_ai_image_card"),
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "Tap to expand",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NexisTextMuted,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(onClick = { onEditImage(message.imageUri) }) {
-                                Icon(
-                                    imageVector = Icons.Filled.Edit,
-                                    contentDescription = "Edit this image",
-                                    tint = NexisOrangeBright,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Edit", color = NexisOrangeBright)
-                            }
-                            TextButton(onClick = { onSaveImage(message.imageUri) }) {
-                                Icon(
-                                    imageVector = Icons.Filled.Download,
-                                    contentDescription = "Save to Photos",
-                                    tint = NexisOrangeCore,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Save", color = NexisOrangeCore)
-                            }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { onEditImage(message.imageUri) }) {
+                            Icon(Icons.Filled.Edit, contentDescription = null, tint = NexisOrangeBright, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Edit", color = NexisOrangeBright, style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(onClick = { onSaveImage(message.imageUri) }) {
+                            Icon(Icons.Filled.Download, contentDescription = null, tint = NexisOrangeCore, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Save", color = NexisOrangeCore, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
-            }
 
-            if (showFullScreenImage) {
-                Dialog(
-                    onDismissRequest = { showFullScreenImage = false },
-                    properties = DialogProperties(usePlatformDefaultWidth = false),
+                NexisFormattedMessage(
+                    text = message.content,
+                    textColor = NexisTextPrimary,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                // Exact compact feedback/copy/listen toolbar matching the screenshot bubble footer
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(NexisBlack.copy(alpha = 0.96f))
-                            .padding(16.dp),
-                    ) {
-                        AsyncImage(
-                            model = message.imageUri,
-                            contentDescription = message.content,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .align(Alignment.Center),
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = NexisCharcoal.copy(alpha = 0.9f),
-                            border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.5f)),
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 18.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { onSaveImage(message.imageUri) }) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Download,
-                                        contentDescription = "Save to Photos",
-                                        tint = NexisOrangeBright,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                IconButton(onClick = { showFullScreenImage = false }) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = "Close preview",
-                                        tint = NexisTextPrimary,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = {
+                            reaction = if (reaction == 1) 0 else 1
+                            if (reaction == 1) onNotify("Thanks for the feedback")
+                        }) {
+                            Icon(
+                                imageVector = if (reaction == 1) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                                contentDescription = "Helpful",
+                                tint = if (reaction == 1) NexisOrangeBright else NexisTextMuted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        IconButton(onClick = {
+                            reaction = if (reaction == -1) 0 else -1
+                            if (reaction == -1) onNotify("Noted — we'll improve this")
+                        }) {
+                            Icon(
+                                imageVector = if (reaction == -1) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+                                contentDescription = "Not helpful",
+                                tint = if (reaction == -1) NexisError else NexisTextMuted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        IconButton(onClick = onCopy) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy", tint = NexisTextMuted, modifier = Modifier.size(16.dp))
+                        }
+                        IconButton(onClick = onSpeak) {
+                            Icon(Icons.Outlined.VolumeUp, contentDescription = "Listen", tint = NexisTextMuted, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    if (canRegenerate) {
+                        IconButton(onClick = onRegenerate) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = "Regenerate", tint = NexisOrangeBright, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
             }
         }
+    }
 
-        NexisFormattedMessage(
-            text = message.content,
-            textColor = NexisTextPrimary,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(0.dp),
+    if (showFullScreenImage && !message.imageUri.isNullOrBlank()) {
+        Dialog(
+            onDismissRequest = { showFullScreenImage = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
-            IconButton(onClick = onCopy) {
-                Icon(
-                    imageVector = Icons.Outlined.ContentCopy,
-                    contentDescription = "Copy response",
-                    tint = NexisTextMuted,
-                    modifier = Modifier.size(18.dp),
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(NexisBlack.copy(alpha = 0.96f))
+                    .padding(16.dp),
+            ) {
+                AsyncImage(
+                    model = message.imageUri,
+                    contentDescription = message.content,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().align(Alignment.Center),
                 )
-            }
-            IconButton(onClick = onSpeak) {
-                Icon(
-                    imageVector = Icons.Outlined.VolumeUp,
-                    contentDescription = "Read response aloud",
-                    tint = NexisTextMuted,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            if (canRegenerate) {
-                IconButton(onClick = onRegenerate) {
-                    Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = "Regenerate response",
-                        tint = NexisOrangeBright,
-                        modifier = Modifier.size(18.dp),
-                    )
+                Row(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp),
+                ) {
+                    IconButton(onClick = { onSaveImage(message.imageUri) }) {
+                        Icon(Icons.Filled.Download, contentDescription = "Save", tint = NexisOrangeBright)
+                    }
+                    IconButton(onClick = { showFullScreenImage = false }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = NexisTextPrimary)
+                    }
                 }
             }
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = formatTimeOnly(message.timestamp),
-                style = MaterialTheme.typography.labelSmall,
-                color = NexisTextMuted.copy(alpha = 0.8f),
-            )
         }
     }
 }
 
 @Composable
-private fun ThinkingIndicatorRow(modelLabel: String) {
-    val extras = LocalNexisVisualExtras.current
-    val reduced = extras.reducedMotion
-    val accent = extras.visualState.orbStyle.accentColor
-    val shimmerAnim = rememberInfiniteTransition(label = "lunarTypingShimmer")
-    val sweep by if (reduced) {
-        animateFloatAsState(targetValue = 0.5f, label = "staticSweep")
-    } else {
-        shimmerAnim.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 480, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "typingSweep",
-        )
-    }
-    val wave by if (reduced) {
-        animateFloatAsState(targetValue = 0.4f, label = "staticWave")
-    } else {
-        shimmerAnim.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 640, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "typingWave",
-        )
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp)
-            .testTag("typing_indicator"),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+private fun ScreenshotThinkingCard() {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = NexisSurfaceHigh,
+        border = BorderStroke(1.dp, EclipseRimLight.copy(alpha = 0.55f)),
+        modifier = Modifier.testTag("typing_indicator"),
     ) {
         Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Spinning frosted crystal core + orbital ring flanking Lunar's brand mark
-            Box(
-                modifier = Modifier.size(30.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val c = Offset(size.width / 2f, size.height / 2f)
-                    val r = size.minDimension * 0.46f
-                    val rot = wave * (2.0 * PI).toFloat()
-                    // Outer glowing halo
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            listOf(accent.copy(alpha = 0.45f), Color.Transparent),
-                            center = c,
-                            radius = r * 1.15f,
-                        ),
-                        radius = r * 1.15f,
-                        center = c,
-                    )
-                    // Counter-rotating dashed orbital ring
-                    drawArc(
-                        color = Color.White.copy(alpha = 0.72f),
-                        startAngle = -wave * 360f,
-                        sweepAngle = 110f,
-                        useCenter = false,
-                        topLeft = Offset(c.x - r, c.y - r),
-                        size = Size(r * 2f, r * 2f),
-                        style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round),
-                    )
-                    drawArc(
-                        color = accent.copy(alpha = 0.85f),
-                        startAngle = -wave * 360f + 180f,
-                        sweepAngle = 110f,
-                        useCenter = false,
-                        topLeft = Offset(c.x - r, c.y - r),
-                        size = Size(r * 2f, r * 2f),
-                        style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round),
-                    )
-                    // Rotating 6-point crystal star burst
-                    val spokeR = r * 0.62f
-                    for (i in 0 until 6) {
-                        val a = rot + i * (PI / 3.0).toFloat()
-                        drawLine(
-                            color = if (i % 2 == 0) Color.White else accent,
-                            start = c,
-                            end = Offset(c.x + cos(a) * spokeR, c.y + sin(a) * spokeR),
-                            strokeWidth = 1.1.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                }
-                NexisBrandMark(size = 14.dp, glowEnergy = 0.92f)
-            }
-
-            // Animated 5-bar wave equalizer tinted with the active celestial theme
-            Canvas(
-                modifier = Modifier
-                    .width(26.dp)
-                    .height(16.dp),
-            ) {
-                val barCount = 5
-                val gap = size.width / barCount
-                val tau = (2.0 * PI).toFloat()
-                for (i in 0 until barCount) {
-                    val phase = wave * tau * 2f - i * 0.85f
-                    val amp = 0.28f + 0.72f * ((sin(phase) + 1f) / 2f)
-                    val barH = size.height * amp
-                    val bx = gap * i + gap / 2f
-                    val col = if (i % 2 == 0) accent else Color(0xFFE0F7FA)
-                    drawLine(
-                        color = col.copy(alpha = 0.72f + amp * 0.28f),
-                        start = Offset(bx, (size.height - barH) / 2f),
-                        end = Offset(bx, (size.height + barH) / 2f),
-                        strokeWidth = 2.6.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                }
-            }
-
-            // Prismatic shimmering italic serif typing label
+            StatusDotIndicator(active = true)
             Text(
-                text = "Lunar is typing...",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontFamily = NexisSerifFontFamily,
-                    fontStyle = FontStyle.Italic,
-                    fontWeight = FontWeight.Medium,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            NexisTextSecondary,
-                            Color.White,
-                            accent,
-                            Color(0xFFCCEFFF),
-                            NexisTextSecondary,
-                        ),
-                        start = Offset(sweep * 380f - 140f, 0f),
-                        end = Offset(sweep * 380f + 140f, 0f),
-                    ),
-                ),
+                text = "Thinking...",
+                style = MaterialTheme.typography.bodySmall,
+                color = NexisTextSecondary,
             )
-
-            // Compact frosted live model pill
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = NexisSurfaceElevated.copy(alpha = 0.78f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
-            ) {
-                Text(
-                    text = "$modelLabel · Hyper",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = accent,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-            }
-        }
-
-        // Dual-rail racing particle energy beam with blazing white comet head & micro-sparkles
-        Canvas(
-            modifier = Modifier
-                .widthIn(max = 260.dp)
-                .fillMaxWidth(0.76f)
-                .height(10.dp),
-        ) {
-            val cy = size.height / 2f
-            val w = size.width
-            // Faint base frosted track rail
-            drawLine(
-                color = Color.White.copy(alpha = 0.12f),
-                start = Offset(0f, cy),
-                end = Offset(w, cy),
-                strokeWidth = 2.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-            // Secondary subtle bottom shimmer rail
-            val revX = w * (1f - sweep)
-            drawLine(
-                brush = Brush.linearGradient(
-                    listOf(Color.Transparent, accent.copy(alpha = 0.45f), Color.Transparent),
-                    start = Offset(revX - 50.dp.toPx(), cy + 3.dp.toPx()),
-                    end = Offset(revX + 50.dp.toPx(), cy + 3.dp.toPx()),
-                ),
-                start = Offset((revX - 50.dp.toPx()).coerceAtLeast(0f), cy + 3.dp.toPx()),
-                end = Offset((revX + 50.dp.toPx()).coerceAtMost(w), cy + 3.dp.toPx()),
-                strokeWidth = 1.1.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-            // Primary racing comet streak
-            val headX = w * sweep
-            val tailX = (headX - 88.dp.toPx()).coerceAtLeast(0f)
-            drawLine(
-                brush = Brush.linearGradient(
-                    listOf(Color.Transparent, accent.copy(alpha = 0.85f), Color.White),
-                    start = Offset(tailX, cy),
-                    end = Offset(headX, cy),
-                ),
-                start = Offset(tailX, cy),
-                end = Offset(headX, cy),
-                strokeWidth = 2.6.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-            // Blazing comet head glow
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(Color.White, accent.copy(alpha = 0.72f), Color.Transparent),
-                    center = Offset(headX, cy),
-                    radius = 7.dp.toPx(),
-                ),
-                radius = 7.dp.toPx(),
-                center = Offset(headX, cy),
-            )
-            // Micro-sparkles trailing behind comet head
-            for (s in 1..4) {
-                val sx = (headX - s * 14.dp.toPx()).coerceAtLeast(0f)
-                if (sx > 0f) {
-                    val sy = cy + sin(wave * 12f + s * 2.1f) * 3.5.dp.toPx()
-                    drawCircle(
-                        color = Color.White.copy(alpha = (0.85f - s * 0.18f).coerceAtLeast(0.1f)),
-                        radius = (1.6f - s * 0.25f).dp.toPx(),
-                        center = Offset(sx, sy),
-                    )
-                }
-            }
         }
     }
 }
 
 @Composable
-private fun StreamingEditorialMessage(
-    text: String,
-    modelLabel: String,
-) {
-    val extras = LocalNexisVisualExtras.current
-    val accent = extras.visualState.orbStyle.accentColor
-    val anim = rememberInfiniteTransition(label = "streamCursor")
-    val cursorAlpha by anim.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.24f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(120),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "cursorAlpha",
-    )
-    val beamSlide by anim.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(340, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "beamSlide",
-    )
-
-    Column(
+private fun ScreenshotStreamingCard(text: String) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = NexisSurfaceHigh,
+        border = BorderStroke(1.dp, EclipseRimLight.copy(alpha = 0.55f)),
         modifier = Modifier
-            .fillMaxWidth()
-            .drawBehind {
-                val barX = -10.dp.toPx()
-                val topY = 4.dp.toPx()
-                val barH = (size.height - 8.dp.toPx()).coerceAtLeast(18f)
-                // Glowing layered left edge rail
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.85f * (0.65f + cursorAlpha * 0.35f)),
-                            accent.copy(alpha = 0.45f),
-                            Color.Transparent,
-                        )
-                    ),
-                    topLeft = Offset(barX, topY),
-                    size = Size(2.8.dp.toPx(), barH),
-                    cornerRadius = CornerRadius(4f, 4f),
-                )
-                // Sliding blazing white comet-head energy pulse racing down the streaming beam!
-                val pulseY = topY + barH * beamSlide
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(Color.White, accent.copy(alpha = 0.80f), Color.Transparent),
-                        center = Offset(barX + 1.4.dp.toPx(), pulseY),
-                        radius = 7.dp.toPx(),
-                    ),
-                    radius = 7.dp.toPx(),
-                    center = Offset(barX + 1.4.dp.toPx(), pulseY),
-                )
-            }
+            .widthIn(max = 318.dp)
             .testTag("streaming_message_bubble"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            NexisFormattedMessage(text = text, textColor = NexisTextPrimary)
+        }
+    }
+}
+
+@Composable
+private fun ScreenshotImageGeneratingCard(prompt: String) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = NexisSurfaceHigh,
+        border = BorderStroke(1.dp, NexisOrange.copy(alpha = 0.5f)),
+        modifier = Modifier.widthIn(max = 300.dp).testTag("image_generating_placeholder"),
     ) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            NexisBrandMark(size = 20.dp, glowEnergy = 0.78f + cursorAlpha * 0.22f)
-            Text(
-                text = "Lunar",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = NexisTextPrimary,
-            )
-            Text(
-                text = "· $modelLabel",
-                style = MaterialTheme.typography.labelSmall,
-                color = accent,
-            )
-            Spacer(modifier = Modifier.width(2.dp))
-            // Glowing crystal caret pulsing beside header
-            Box(
-                modifier = Modifier
-                    .size(9.dp)
-                    .alpha(cursorAlpha)
-                    .drawBehind {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                listOf(Color.White, accent.copy(alpha = 0.7f), Color.Transparent),
-                                center = center,
-                                radius = size.minDimension * 0.9f,
-                            ),
-                            radius = size.minDimension * 0.9f,
-                            center = center,
-                        )
-                    }
-                    .clip(CircleShape)
-                    .background(Color.White)
-            )
-        }
-        NexisFormattedMessage(text = text, textColor = NexisTextPrimary)
-    }
-}
-
-@Composable
-private fun ErrorMessageBanner(
-    message: String,
-    onRetry: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = NexisErrorContainer,
-        border = BorderStroke(1.dp, NexisError.copy(alpha = 0.55f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("chat_error_banner"),
-    ) {
-        Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = NexisTextPrimary,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onRetry) {
-                    Text("Retry", color = NexisOrangeBright)
-                }
-                TextButton(onClick = onDismiss) {
-                    Text("Dismiss", color = NexisTextSecondary)
-                }
+            CircularProgressIndicator(color = NexisOrangeBright, strokeWidth = 2.5.dp, modifier = Modifier.size(24.dp))
+            Column {
+                Text("Creating image...", style = MaterialTheme.typography.titleSmall, color = NexisTextPrimary)
+                Text(prompt, style = MaterialTheme.typography.bodySmall, color = NexisTextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
 @Composable
-private fun ChatInputArea(
+private fun StatusDotIndicator(
+    active: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val transition = rememberInfiniteTransition(label = "statusDots")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 4f,
+        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
+        label = "dotPhase",
+    )
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (i in 0 until 4) {
+            val activeDot = if (active) {
+                kotlin.math.abs(phase - i) < 0.75f
+            } else {
+                i == 0
+            }
+            Box(
+                modifier = Modifier
+                    .size(if (activeDot) 6.dp else 5.dp)
+                    .clip(CircleShape)
+                    .background(if (activeDot) NexisTextPrimary else NexisTextMuted.copy(alpha = 0.45f)),
+            )
+        }
+    }
+}
+
+/**
+ * Exact glowing burnt-amber composer card from the screenshot's middle phone:
+ * - Warm obsidian top-left sweeping into radiant copper-orange bottom-right
+ * - Top input row: "Search or ask anything" + Mic button (or Send Arrow when typing)
+ * - Bottom action row: `+`, Camera, Gallery, Voice Mode on left + `Plus ⌄` model pill on right
+ */
+@Composable
+private fun GlowingAmberComposerCard(
     composerText: String,
     attachedMedia: ChatAttachment?,
     voiceNoteRecording: VoiceNoteRecordingState,
     isGenerating: Boolean,
     dictationActive: Boolean,
     glowEnergy: Float,
+    modelPillLabel: String,
     onComposerTextChange: (String) -> Unit,
     onOpenAttachSheet: () -> Unit,
+    onPickCameraPhoto: () -> Unit,
+    onPickGallery: () -> Unit,
+    onOpenModelSheet: () -> Unit,
     onRemoveMedia: () -> Unit,
     onStopVoiceNote: () -> Unit,
     onCancelVoiceNote: () -> Unit,
@@ -1930,463 +1267,391 @@ private fun ChatInputArea(
     onSendClick: () -> Unit,
     onStopClick: () -> Unit,
 ) {
-    val extras = LocalNexisVisualExtras.current
-    val accentColor = extras.visualState.orbStyle.accentColor
-    val isChristmasTheme = extras.visualState.orbStyle == LunarOrbStyle.CHRISTMAS_MOON ||
-        extras.visualState.vfxPreset == com.example.data.preferences.LunarVfxPreset.SNOWFLAKES ||
-        extras.visualState.backdropTheme == com.example.data.preferences.LunarBackdropTheme.CHRISTMAS_GALAXIES
     val canSend = composerText.isNotBlank() || attachedMedia != null
-    val borderSweepAnim = rememberInfiniteTransition(label = "composerSweep")
-    val borderPhase by borderSweepAnim.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "borderPhase",
-    )
+    var isFocused by remember { mutableStateOf(false) }
+    var interactionTick by remember { mutableIntStateOf(0) }
+    var isIdleFrozen by remember { mutableStateOf(false) }
 
-    // --- Interactive Christmas Ice Timer ---
-    // Freezes after 4 seconds idle; ice shards drop 3 seconds after freezing; slowly dissolves when tapped!
-    var isComposerFocused by remember { mutableStateOf(false) }
-    var interactionNonce by remember { mutableStateOf(0) }
-    var isIceFrozen by remember { mutableStateOf(false) }
-    var iceShardsActive by remember { mutableStateOf(false) }
-
-    LaunchedEffect(isChristmasTheme, isComposerFocused, composerText, interactionNonce) {
-        if (!isChristmasTheme || composerText.isNotEmpty()) {
-            isIceFrozen = false
-            iceShardsActive = false
-            return@LaunchedEffect
+    // 4-second idle timer: freeze the bar AND text when left untouched for 4 seconds
+    LaunchedEffect(composerText, isFocused, interactionTick, isGenerating, dictationActive) {
+        isIdleFrozen = false
+        if (!isGenerating && !dictationActive) {
+            delay(4_000L)
+            isIdleFrozen = true
         }
-        // Reset frozen state right away when tapped or actively typing
-        if (isComposerFocused && interactionNonce > 0) {
-            isIceFrozen = false
-            iceShardsActive = false
-        }
-        delay(4_000L)
-        isIceFrozen = true
-        delay(3_000L)
-        iceShardsActive = true
     }
-
     val iceProgress by animateFloatAsState(
-        targetValue = if (isIceFrozen && isChristmasTheme) 1f else 0f,
-        animationSpec = tween(durationMillis = if (isIceFrozen) 1100 else 1450),
-        label = "composerIceProgress",
+        targetValue = if (isIdleFrozen) 1f else 0f,
+        animationSpec = tween(durationMillis = if (isIdleFrozen) 1400 else 320),
+        label = "composerIceFreeze",
     )
+    val icyBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFFFFFFFF),
+                Color(0xFFB3EEFF),
+                Color(0xFF38BDF8),
+                Color(0xFF0284C7),
+            ),
+        )
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 14.dp, end = 14.dp, top = if (isChristmasTheme) 18.dp else 10.dp, bottom = 14.dp),
+            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AnimatedVisibility(visible = voiceNoteRecording.isRecording) {
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xFF2B120C),
-                border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.72f)),
+                shape = RoundedCornerShape(16.dp),
+                color = NexisErrorContainer,
+                border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.65f)),
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFFF4D4F))
-                    )
-                    val mins = voiceNoteRecording.elapsedSeconds / 60
-                    val secs = voiceNoteRecording.elapsedSeconds % 60
-                    Text(
-                        text = "Recording ${mins}:${secs.toString().padStart(2, '0')}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = NexisTextPrimary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onCancelVoiceNote) {
-                        Text("Cancel", color = NexisTextMuted)
-                    }
-                    Surface(
-                        onClick = onStopVoiceNote,
-                        shape = RoundedCornerShape(50),
-                        color = NexisOrangeBright,
-                    ) {
-                        Text(
-                            text = "Attach",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = NexisBlack,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-            }
-        }
-
-        AnimatedVisibility(visible = dictationActive && !voiceNoteRecording.isRecording) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = NexisOrangeContainer,
-                border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.55f)),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    NexisTypingDots(dotSize = 4.dp)
+                    Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(Color(0xFFDC2626)))
+                    val mins = voiceNoteRecording.elapsedSeconds / 60
+                    val secs = voiceNoteRecording.elapsedSeconds % 60
                     Text(
-                        text = "Listening...",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NexisOrangeCore,
+                        text = "Recording $mins:${secs.toString().padStart(2, '0')}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = NexisTextPrimary,
+                        modifier = Modifier.weight(1f),
                     )
+                    TextButton(onClick = onCancelVoiceNote) { Text("Cancel", color = NexisTextMuted) }
+                    Surface(onClick = onStopVoiceNote, shape = RoundedCornerShape(50), color = NexisOrange) {
+                        Text("Attach", style = MaterialTheme.typography.labelMedium, color = NexisFrostWhite, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                    }
                 }
             }
         }
 
         AnimatedVisibility(visible = attachedMedia != null) {
-            if (attachedMedia != null) {
+            attachedMedia?.let { media ->
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = NexisSurfaceElevated,
-                    border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.4f)),
+                    border = BorderStroke(1.dp, NexisOrange.copy(alpha = 0.45f)),
                 ) {
                     Row(
-                        modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 6.dp, end = 2.dp),
+                        modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        when (attachedMedia.type) {
-                            "video" -> Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(NexisOrangeContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Filled.Videocam, contentDescription = "Video", tint = NexisOrangeCore, modifier = Modifier.size(22.dp))
-                            }
-                            "audio" -> Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(NexisOrangeContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Filled.GraphicEq, contentDescription = "Voice note", tint = NexisOrangeCore, modifier = Modifier.size(22.dp))
-                            }
-                            else -> AsyncImage(
-                                model = attachedMedia.uri,
-                                contentDescription = "Selected attachment",
+                        if (media.type == "image") {
+                            AsyncImage(
+                                model = media.uri,
+                                contentDescription = "Attached image",
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(10.dp)),
+                                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (media.type == "video") Icons.Filled.Videocam else Icons.Filled.GraphicEq,
+                                contentDescription = null,
+                                tint = NexisOrangeBright,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
-                        Text(
-                            text = attachedMedia.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = NexisTextPrimary,
-                        )
+                        Text(media.label, style = MaterialTheme.typography.labelMedium, color = NexisTextPrimary)
                         IconButton(onClick = onRemoveMedia) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Remove attachment",
-                                tint = NexisTextSecondary,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            Icon(Icons.Filled.Close, contentDescription = "Remove", tint = NexisTextSecondary, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
             }
         }
 
-        // Reactive floating pill composer wrapped in non-blocking Christmas ice overlay (with pixel skaters & fork diggers!)
+        // Frosted Christmas winter composer bar with 4-second 3D icy takeover & icy text shader
+        val sheenTime = rememberVfxClockSeconds()
+        val visualExtras = com.example.ui.theme.LocalNexisVisualExtras.current
+        val glowMult = visualExtras.glowAlphaMultiplier
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.changes.any { it.pressed }) {
-                                if (isIceFrozen || iceShardsActive) {
-                                    isIceFrozen = false
-                                    iceShardsActive = false
-                                }
-                                interactionNonce++
-                            }
+                            awaitPointerEvent()
+                            interactionTick++
                         }
                     }
-                },
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .drawBehind {
-                        if (glowEnergy > 0.04f) {
-                            val haloAlpha = (glowEnergy * 0.36f).coerceIn(0f, 0.45f)
-                            drawRoundRect(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        accentColor.copy(alpha = haloAlpha),
-                                        accentColor.copy(alpha = haloAlpha * 0.42f),
-                                        Color.Transparent,
-                                    ),
-                                    center = Offset(size.width * (0.25f + borderPhase * 0.5f), size.height / 2f),
-                                    radius = size.width * 0.72f,
-                                ),
-                                topLeft = Offset(-12.dp.toPx(), -10.dp.toPx()),
-                                size = Size(size.width + 24.dp.toPx(), size.height + 20.dp.toPx()),
-                                cornerRadius = CornerRadius(40.dp.toPx(), 40.dp.toPx()),
-                            )
-                        }
-                    }
-                    .clip(RoundedCornerShape(30.dp))
-                    .background(
-                        if (glowEnergy > 0.25f) NexisSurfaceElevated.copy(alpha = 0.96f) else NexisSurfaceElevated
+                }
+                .drawBehind {
+                    if (size.width <= 0f || size.height <= 0f) return@drawBehind
+                    drawRoundRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                (if (iceProgress > 0.2f) Color(0xFF38BDF8) else NexisOrangeCore)
+                                    .copy(alpha = 0.20f + glowEnergy * 0.16f + iceProgress * 0.16f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(size.width * 0.68f, size.height * 0.80f),
+                            radius = (size.width * 0.82f).coerceAtLeast(1f),
+                        ),
+                        topLeft = Offset(-8.dp.toPx(), -6.dp.toPx()),
+                        size = Size(size.width + 16.dp.toPx(), size.height + 12.dp.toPx()),
+                        cornerRadius = CornerRadius(28.dp.toPx(), 28.dp.toPx()),
                     )
-                    .border(
-                        width = (1f + glowEnergy * 0.85f).dp,
-                        brush = if (glowEnergy > 0.06f || dictationActive || canSend) {
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    accentColor.copy(alpha = (0.50f + glowEnergy * 0.45f).coerceIn(0f, 1f)),
-                                    Color.White.copy(alpha = (0.60f + glowEnergy * 0.35f).coerceIn(0f, 1f)),
-                                    accentColor.copy(alpha = (0.55f + glowEnergy * 0.45f).coerceIn(0f, 1f)),
-                                    accentColor.copy(alpha = 0.72f),
-                                ),
-                                start = Offset(borderPhase * 700f - 220f, 0f),
-                                end = Offset(borderPhase * 700f + 260f, 120f),
+                }
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFF17223B),
+                            Color(0xFF1E2E4E),
+                            Color(0xFF253C66),
+                            Color(0xFF2D4C7E),
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(900f, 360f),
+                    )
+                )
+                .drawBehind {
+                    drawGlassSpecularSheen(
+                        timeSec = sheenTime,
+                        energy = glowEnergy,
+                        glowScale = glowMult,
+                    )
+                }
+                .border(
+                    width = (1f + iceProgress * 0.6f).dp,
+                    brush = Brush.linearGradient(
+                        colors = if (iceProgress > 0.25f) {
+                            listOf(
+                                Color(0xFFE0F7FF),
+                                Color(0xFF7DD3FC),
+                                Color(0xFF38BDF8),
                             )
                         } else {
-                            SolidColor(extras.borderColor)
-                        },
-                        shape = RoundedCornerShape(30.dp),
-                    )
-                    .padding(start = 4.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                IconButton(
-                    onClick = onOpenAttachSheet,
-                    modifier = Modifier.testTag("attach_image_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = "Attach photo, video, or voice note",
-                        tint = NexisTextSecondary,
-                        modifier = Modifier.size(23.dp),
-                    )
-                }
+                            listOf(
+                                Color(0xFF3A4E74),
+                                EclipseRimLight.copy(alpha = 0.55f + glowEnergy * 0.28f),
+                                EclipseRimCore.copy(alpha = 0.68f),
+                            )
+                        }
+                    ),
+                    shape = RoundedCornerShape(24.dp),
+                ),
+        ) {
+            // 3D Winter Ice Bar + animated 3D skaters/forkers/stroller when idle for 4 seconds
+            IcyComposerOverlay(
+                iceProgress = iceProgress,
+                shardsActive = isIdleFrozen,
+                reducedMotion = visualExtras.reducedMotion,
+                modifier = Modifier.matchParentSize(),
+            )
 
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(vertical = 12.dp, horizontal = 2.dp),
-                    contentAlignment = Alignment.CenterStart,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
+            ) {
+                // Row 1: Input + Mic / Send
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (composerText.isEmpty()) {
-                        Text(
-                            text = if (isChristmasTheme) "Ask Lunar anything... ❄️" else "Ask Lunar anything...",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = NexisTextMuted,
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        val isTextFrozen = iceProgress > 0.18f
+                        val iceTextShadow = if (isTextFrozen) {
+                            Shadow(
+                                color = Color(0xFF0369A1),
+                                offset = Offset(0f, 1.8f),
+                                blurRadius = 4.5f,
+                            )
+                        } else null
+                        val frozenPlaceholderStyle = if (isTextFrozen) {
+                            MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 15.sp,
+                                brush = icyBrush,
+                                shadow = iceTextShadow,
+                            )
+                        } else {
+                            MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 15.sp,
+                                color = Color(0xFFCBD5E1).copy(alpha = 0.85f),
+                            )
+                        }
+                        val frozenInputStyle = if (isTextFrozen) {
+                            MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 15.sp,
+                                brush = icyBrush,
+                                shadow = iceTextShadow,
+                            )
+                        } else {
+                            MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 15.sp,
+                                color = Color(0xFFF8FAFC),
+                            )
+                        }
+                        if (composerText.isEmpty()) {
+                            Text(
+                                text = when {
+                                    dictationActive -> "Listening..."
+                                    isTextFrozen -> "❄️ Search or ask anything..."
+                                    else -> "Search or ask anything"
+                                },
+                                style = frozenPlaceholderStyle,
+                            )
+                        }
+                        BasicTextField(
+                            value = composerText,
+                            onValueChange = {
+                                interactionTick++
+                                onComposerTextChange(it)
+                            },
+                            textStyle = frozenInputStyle,
+                            cursorBrush = SolidColor(if (isTextFrozen) Color(0xFF7DD3FC) else Color(0xFFF8FAFC)),
+                            maxLines = 4,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Send,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onSend = { if (canSend && !isGenerating) onSendClick() }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { state ->
+                                    isFocused = state.isFocused
+                                    interactionTick++
+                                }
+                                .testTag("chat_input_field"),
                         )
                     }
-                    BasicTextField(
-                        value = composerText,
-                        onValueChange = {
-                            if (isIceFrozen || iceShardsActive) {
-                                isIceFrozen = false
-                                iceShardsActive = false
+
+                    if (isGenerating) {
+                        IconButton(
+                            onClick = onStopClick,
+                            modifier = Modifier.testTag("stop_generation_button"),
+                        ) {
+                            Box(
+                                modifier = Modifier.size(34.dp).clip(CircleShape).background(NexisOrange),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Filled.Stop, contentDescription = "Stop", tint = NexisFrostWhite, modifier = Modifier.size(18.dp))
                             }
-                            interactionNonce++
-                            onComposerTextChange(it)
-                        },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = NexisTextPrimary),
-                        cursorBrush = SolidColor(accentColor),
-                        maxLines = 5,
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                            imeAction = ImeAction.Send,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onSend = { if (canSend && !isGenerating) onSendClick() }
-                        ),
+                        }
+                    } else if (canSend) {
+                        IconButton(
+                            onClick = onSendClick,
+                            modifier = Modifier.testTag("send_message_button"),
+                        ) {
+                            Box(
+                                modifier = Modifier.size(34.dp).clip(CircleShape).background(NexisOrange),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Filled.ArrowUpward, contentDescription = "Send", tint = NexisFrostWhite, modifier = Modifier.size(19.dp))
+                            }
+                        }
+                    } else {
+                        IconButton(
+                            onClick = onMicClick,
+                            modifier = Modifier.testTag("chat_mic_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Mic,
+                                contentDescription = if (dictationActive) "Stop dictation" else "Voice input",
+                                tint = if (dictationActive) Color(0xFF7DD3FC) else Color(0xFFF8FAFC),
+                                modifier = Modifier.size(21.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Row 2: Toolbar (`+`, Camera, Gallery, Voice Mode) + model pill
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onOpenAttachSheet,
+                            modifier = Modifier.testTag("attach_image_button"),
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = "Add attachment or create image", tint = Color(0xFFF8FAFC), modifier = Modifier.size(22.dp))
+                        }
+                        IconButton(onClick = onPickCameraPhoto) {
+                            Icon(Icons.Outlined.CameraAlt, contentDescription = "Pick photo", tint = Color(0xFFE2E8F0), modifier = Modifier.size(20.dp))
+                        }
+                        IconButton(onClick = onPickGallery) {
+                            Icon(Icons.Outlined.Image, contentDescription = "Gallery", tint = Color(0xFFE2E8F0), modifier = Modifier.size(20.dp))
+                        }
+                        IconButton(
+                            onClick = onVoiceModeClick,
+                            modifier = Modifier.testTag("chat_voice_shortcut"),
+                        ) {
+                            Icon(Icons.Filled.GraphicEq, contentDescription = "Open Voice Assistant", tint = Color(0xFF7DD3FC), modifier = Modifier.size(20.dp))
+                        }
+                    }
+
+                    Surface(
+                        onClick = onOpenModelSheet,
+                        shape = RoundedCornerShape(50),
+                        color = Color(0x4D0F172A),
+                        border = BorderStroke(1.dp, Color(0xFF93C5FD).copy(alpha = 0.40f)),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { focusState ->
-                                isComposerFocused = focusState.isFocused
-                                if (focusState.isFocused) {
-                                    isIceFrozen = false
-                                    iceShardsActive = false
-                                    interactionNonce++
-                                }
-                            }
-                            .testTag("chat_input_field"),
-                    )
-                }
-
-                IconButton(
-                    onClick = onMicClick,
-                    modifier = Modifier.testTag("chat_mic_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Mic,
-                        contentDescription = if (dictationActive) "Stop dictation" else "Voice dictation",
-                        tint = if (dictationActive) accentColor else NexisTextSecondary,
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
-
-                // Smart right button: Stop (when streaming) -> Send Arrow (when typing) -> Voice Orb button (when empty!)
-                Box(
-                    modifier = Modifier
-                        .padding(bottom = 2.dp)
-                        .minimumInteractiveComponentSize()
-                        .size(44.dp)
-                        .drawBehind {
-                            if (canSend || isGenerating || glowEnergy > 0.2f) {
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            accentColor.copy(alpha = (0.48f + glowEnergy * 0.35f).coerceIn(0f, 0.80f)),
-                                            accentColor.copy(alpha = (0.24f + glowEnergy * 0.25f).coerceIn(0f, 0.50f)),
-                                            Color.Transparent,
-                                        ),
-                                        center = center,
-                                        radius = size.minDimension * 0.92f,
-                                    ),
-                                    radius = size.minDimension * 0.92f,
-                                    center = center,
-                                )
-                            }
+                            .padding(end = 6.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("model_selector_chip"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = modelPillLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = Color(0xFFF8FAFC),
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowDown,
+                                contentDescription = "Choose model",
+                                tint = Color(0xFFF8FAFC),
+                                modifier = Modifier.size(16.dp),
+                            )
                         }
-                        .clip(CircleShape)
-                        .background(
-                            brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.92f), accentColor))
-                        )
-                        .clickable {
-                            when {
-                                isGenerating -> onStopClick()
-                                canSend -> onSendClick()
-                                else -> onVoiceModeClick()
-                            }
-                        }
-                        .testTag(
-                            when {
-                                isGenerating -> "stop_generation_button"
-                                canSend -> "send_message_button"
-                                else -> "chat_voice_shortcut"
-                            }
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = when {
-                            isGenerating -> Icons.Filled.Stop
-                            canSend -> Icons.Filled.ArrowUpward
-                            else -> Icons.Filled.GraphicEq
-                        },
-                        contentDescription = when {
-                            isGenerating -> "Stop generating"
-                            canSend -> "Send message"
-                            else -> "Open Voice Assistant"
-                        },
-                        tint = NexisBlack,
-                        modifier = Modifier.size(22.dp),
-                    )
+                    }
                 }
-            }
-
-            if (isChristmasTheme) {
-                IcyComposerOverlay(
-                    iceProgress = iceProgress,
-                    shardsActive = iceShardsActive,
-                    reducedMotion = extras.reducedMotion,
-                    modifier = Modifier.matchParentSize(),
-                )
             }
         }
     }
 }
 
 @Composable
-private fun ImageGeneratingPlaceholderCard(prompt: String) {
-    val anim = rememberInfiniteTransition(label = "imageGenShimmer")
-    val shimmer by anim.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1250, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "shimmerOffset",
-    )
-
+private fun AttachTile(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
         color = NexisSurfaceElevated,
-        border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.45f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("image_generating_placeholder"),
+        border = BorderStroke(1.dp, NexisBorderSubtle),
+        modifier = modifier,
     ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(220.dp)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                NexisBlack,
-                                NexisCharcoal,
-                                NexisOrangeContainer.copy(alpha = 0.65f),
-                                NexisCharcoal,
-                                NexisBlack,
-                            ),
-                            start = Offset(shimmer * 900f - 450f, 0f),
-                            end = Offset(shimmer * 900f + 120f, 420f),
-                        )
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(horizontal = 24.dp),
-                ) {
-                    CircularProgressIndicator(
-                        color = NexisOrangeBright,
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(36.dp),
-                    )
-                    Text(
-                        text = "Rendering photorealistic image...",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = NexisTextPrimary,
-                    )
-                    Text(
-                        text = "May take 15–45 seconds for studio detail",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NexisTextSecondary,
-                    )
-                }
-            }
-            Text(
-                text = prompt,
-                style = MaterialTheme.typography.bodySmall,
-                color = NexisTextMuted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            )
+        Column(
+            modifier = Modifier.padding(vertical = 16.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, contentDescription = label, tint = NexisOrangeBright, modifier = Modifier.size(22.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = NexisTextPrimary)
         }
     }
 }
@@ -2397,12 +1662,7 @@ private fun AiImageStudioSheet(
     initialPrompt: String,
     hasAttachedPhoto: Boolean,
     onDismiss: () -> Unit,
-    onGenerate: (
-        prompt: String,
-        aspect: ImageAspectOption,
-        quality: ImageQualityOption,
-        photorealBoost: Boolean,
-    ) -> Unit,
+    onGenerate: (String, ImageAspectOption, ImageQualityOption, Boolean) -> Unit,
 ) {
     var prompt by remember { mutableStateOf(initialPrompt) }
     var aspect by remember { mutableStateOf(ImageAspectOption.SQUARE) }
@@ -2413,161 +1673,71 @@ private fun AiImageStudioSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = NexisCharcoal,
-        contentColor = NexisTextPrimary,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = if (hasAttachedPhoto) "Edit Photo with Lunar" else "Lunar AI Image Studio",
-                style = MaterialTheme.typography.headlineSmall,
-                color = NexisTextPrimary,
-            )
-            Text(
-                text = if (hasAttachedPhoto) {
-                    "Describe how Lunar should transform your attached photo."
-                } else {
-                    "Describe any scene—Lunar generates ultra-realistic photos using Nano Banana."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = NexisTextSecondary,
-            )
+            Text(if (hasAttachedPhoto) "Edit Photo" else "Create AI Image", style = MaterialTheme.typography.headlineSmall, color = NexisTextPrimary)
             OutlinedTextField(
                 value = prompt,
                 onValueChange = { prompt = it },
-                placeholder = {
-                    Text(
-                        if (hasAttachedPhoto) "e.g. Turn lighting into golden sunset on a beach"
-                        else "e.g. A misty pine forest at sunrise, dew on moss, crisp lens detail"
-                    )
-                },
+                placeholder = { Text("Describe the scene or edit...") },
                 minLines = 2,
                 maxLines = 4,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = NexisOrangeBright,
+                    focusedBorderColor = NexisOrange,
                     unfocusedBorderColor = NexisSurfaceHigh,
                     focusedTextColor = NexisTextPrimary,
                     unfocusedTextColor = NexisTextPrimary,
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("ai_image_prompt_input"),
+                modifier = Modifier.fillMaxWidth().testTag("ai_image_prompt_input"),
             )
-
-            Text(
-                text = "Aspect Ratio",
-                style = MaterialTheme.typography.labelLarge,
-                color = NexisTextSecondary,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ImageAspectOption.entries.forEach { opt ->
                     val selected = aspect == opt
                     Surface(
                         onClick = { aspect = opt },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = if (selected) NexisOrangeContainer else NexisSurfaceElevated,
-                        border = BorderStroke(1.dp, if (selected) NexisOrangeBright else NexisSurfaceHigh),
+                        border = BorderStroke(1.dp, if (selected) NexisOrange else NexisBorderSubtle),
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text(
-                            text = opt.label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            color = if (selected) NexisOrangeBright else NexisTextPrimary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
-                        )
+                        Text(opt.label, style = MaterialTheme.typography.labelMedium, color = if (selected) NexisOrangeBright else NexisTextPrimary, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 10.dp))
                     }
                 }
             }
-
-            Text(
-                text = "Model Quality",
-                style = MaterialTheme.typography.labelLarge,
-                color = NexisTextSecondary,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ImageQualityOption.entries.forEach { opt ->
                     val selected = quality == opt
                     Surface(
                         onClick = { quality = opt },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = if (selected) NexisOrangeContainer else NexisSurfaceElevated,
-                        border = BorderStroke(1.dp, if (selected) NexisOrangeBright else NexisSurfaceHigh),
+                        border = BorderStroke(1.dp, if (selected) NexisOrange else NexisBorderSubtle),
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text(
-                            text = opt.label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            color = if (selected) NexisOrangeBright else NexisTextPrimary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-                        )
+                        Text(opt.label, style = MaterialTheme.typography.labelMedium, color = if (selected) NexisOrangeBright else NexisTextPrimary, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 10.dp))
                     }
                 }
             }
-
             if (!hasAttachedPhoto) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Ultra-Realistic Photo Boost",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = NexisTextPrimary,
-                        )
-                        Text(
-                            text = "Adds natural lighting and crisp camera realism",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NexisTextMuted,
-                        )
-                    }
-                    Switch(
-                        checked = photorealBoost,
-                        onCheckedChange = { photorealBoost = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = NexisBlack,
-                            checkedTrackColor = NexisOrangeBright,
-                        ),
-                    )
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Photorealistic Boost", style = MaterialTheme.typography.labelLarge, color = NexisTextPrimary)
+                    Switch(checked = photorealBoost, onCheckedChange = { photorealBoost = it }, colors = SwitchDefaults.colors(checkedThumbColor = NexisFrostWhite, checkedTrackColor = NexisOrange))
                 }
             }
-
             Button(
                 onClick = { onGenerate(prompt, aspect, quality, photorealBoost) },
                 enabled = prompt.isNotBlank() || hasAttachedPhoto,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = NexisOrangeBright,
-                    contentColor = NexisBlack,
-                ),
+                colors = ButtonDefaults.buttonColors(containerColor = NexisOrange, contentColor = NexisFrostWhite),
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("ai_image_generate_submit"),
+                modifier = Modifier.fillMaxWidth().testTag("ai_image_generate_submit"),
             ) {
                 Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (hasAttachedPhoto) "Apply AI Edit" else "Generate Realistic Image",
-                    fontWeight = FontWeight.Bold,
-                )
+                Text(if (hasAttachedPhoto) "Apply Edit" else "Generate Image", fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -2575,11 +1745,5 @@ private fun AiImageStudioSheet(
 
 private fun copyToClipboard(context: Context, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    clipboard?.setPrimaryClip(ClipData.newPlainText("Lunar reply", text))
+    clipboard?.setPrimaryClip(ClipData.newPlainText("Zarb-AI", text))
 }
-
-private fun formatTimeOnly(timestamp: Long): String =
-    SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(timestamp))
-
-private fun formatTimestamp(timestamp: Long): String =
-    SimpleDateFormat("MMM d · h:mm a", Locale.getDefault()).format(Date(timestamp))

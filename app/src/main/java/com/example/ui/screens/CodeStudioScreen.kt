@@ -57,11 +57,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.EclipseTopHeader
 import com.example.ui.components.LunarSpaceBackdrop
 import com.example.ui.components.NexisBrandMark
 import com.example.ui.components.NexisFormattedMessage
 import com.example.ui.theme.NexisBlack
 import com.example.ui.theme.NexisCharcoal
+import com.example.ui.theme.NexisError
+import com.example.ui.theme.NexisErrorContainer
+import com.example.ui.theme.NexisFrostWhite
 import com.example.ui.theme.NexisOrange
 import com.example.ui.theme.NexisOrangeBright
 import com.example.ui.theme.NexisOrangeContainer
@@ -84,6 +88,7 @@ fun CodeStudioScreen(
     onStop: () -> Unit,
     onClearOutput: () -> Unit,
     onSendToChat: (String) -> Unit,
+    onBack: () -> Unit,
     onNotify: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -115,43 +120,15 @@ fun CodeStudioScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    NexisBrandMark(size = 24.dp, glowEnergy = if (isRunning) 0.9f else 0.25f)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Code Studio",
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                fontFamily = NexisSerifFontFamily,
-                            ),
-                            color = NexisTextPrimary,
-                        )
-                        Text(
-                            text = "Write, debug, explain & optimize with Lunar",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NexisTextMuted,
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = NexisOrangeContainer,
-                        border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.45f)),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(Icons.Filled.Code, contentDescription = null, tint = NexisOrangeCore, modifier = Modifier.size(14.dp))
-                            Text(selectedLanguage, style = MaterialTheme.typography.labelSmall, color = NexisOrangeCore)
-                        }
-                    }
-                }
+                EclipseTopHeader(
+                    title = "Code Studio",
+                    onLeadingClick = onBack,
+                    leadingContentDescription = "Back to Chat",
+                    leadingTestTag = "code_studio_back_button",
+                    trailingIcon = Icons.Filled.Code,
+                    onTrailingClick = {},
+                    trailingContentDescription = "Code language: $selectedLanguage",
+                )
             }
 
             // Language picker strip
@@ -203,7 +180,7 @@ fun CodeStudioScreen(
                             Text(
                                 text = mode,
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (selected) NexisBlack else NexisTextPrimary,
+                                color = if (selected) NexisFrostWhite else NexisTextPrimary,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             )
                         }
@@ -354,7 +331,7 @@ fun CodeStudioScreen(
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = NexisOrangeBright,
-                            contentColor = NexisBlack,
+                            contentColor = NexisFrostWhite,
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -363,7 +340,7 @@ fun CodeStudioScreen(
                     ) {
                         if (isRunning) {
                             CircularProgressIndicator(
-                                color = NexisBlack,
+                                color = NexisFrostWhite,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -374,7 +351,7 @@ fun CodeStudioScreen(
                         } else {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Run with Lunar", fontWeight = FontWeight.Bold)
+                            Text("Run with Zarb-AI", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -384,14 +361,14 @@ fun CodeStudioScreen(
                 item {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFF3A1614),
-                        border = BorderStroke(1.dp, Color(0xFFFF6B5B).copy(alpha = 0.6f)),
+                        color = NexisErrorContainer,
+                        border = BorderStroke(1.dp, NexisError.copy(alpha = 0.55f)),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
                             text = errorText,
                             style = MaterialTheme.typography.bodySmall,
-                            color = NexisTextPrimary,
+                            color = NexisError,
                             modifier = Modifier.padding(14.dp),
                         )
                     }
@@ -421,7 +398,7 @@ fun CodeStudioScreen(
                                 NexisBrandMark(size = 18.dp, glowEnergy = if (isRunning) 0.85f else 0.25f)
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = if (isRunning) "Lunar is coding..." else "Output",
+                                    text = if (isRunning) "Zarb-AI is coding..." else "Output",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = NexisOrangeCore,
                                     modifier = Modifier.weight(1f),
@@ -429,7 +406,7 @@ fun CodeStudioScreen(
                                 IconButton(
                                     onClick = {
                                         val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        cb?.setPrimaryClip(ClipData.newPlainText("Lunar Code", outputText))
+                                        cb?.setPrimaryClip(ClipData.newPlainText("Zarb-AI Code", outputText))
                                         onNotify("Code copied to clipboard")
                                     },
                                 ) {

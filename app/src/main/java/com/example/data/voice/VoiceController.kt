@@ -391,12 +391,12 @@ class VoiceController(private val context: Context) {
                     if (v.locale.country.equals("GB", ignoreCase = true)) score += 16
                     if (v.quality >= android.speech.tts.Voice.QUALITY_VERY_HIGH) score += 80
                     else if (v.quality >= android.speech.tts.Voice.QUALITY_HIGH) score += 50
-                    if ("neural" in name || "wavenet" in name || "studio" in name || "natural" in name) score += 45
-                    if ("enhanced" in name || "premium" in name || "hd" in name) score += 30
-                    if ("network" in name) score += 18
-                    // Slightly favor calm, warm conversational voices often bundled on Android
-                    if ("warm" in name || "calm" in name || "sfg" in name || "tpd" in name || "iol" in name || "iob" in name || "female" in name) score += 12
-                    if ("espeak" in name || "compact" in name) score -= 50
+                    if ("neural" in name || "wavenet" in name || "studio" in name || "natural" in name || "journey" in name || "chirp" in name) score += 60
+                    if ("enhanced" in name || "premium" in name || "hd" in name) score += 35
+                    if ("network" in name) score += 24
+                    // Favor warm, human-like conversational voices similar to ChatGPT Voice
+                    if ("tpf" in name || "sfg" in name || "iob" in name || "iom" in name || "tpd" in name || "iol" in name || "warm" in name || "calm" in name || "female" in name) score += 18
+                    if ("espeak" in name || "compact" in name) score -= 80
                     score
                 }
             if (best != null) {
@@ -416,8 +416,8 @@ class VoiceController(private val context: Context) {
 
     fun speak(
         text: String,
-        rate: Float = 0.93f,
-        pitch: Float = 0.94f,
+        rate: Float = 1.0f,
+        pitch: Float = 0.96f,
         onDone: (() -> Unit)? = null,
     ) {
         mainHandler.post {
@@ -507,14 +507,6 @@ class VoiceController(private val context: Context) {
         }
     }
 
-    private fun stripMarkdownForSpeech(raw: String): String = raw
-        .replace(Regex("```[\\s\\S]*?```"), " code snippet omitted. ")
-        .replace(Regex("https?://\\S+"), "")
-        .replace(Regex("`([^`]*)`"), "$1")
-        .replace(Regex("\\*\\*([^*]+)\\*\\*"), "$1")
-        .replace(Regex("\\*([^*]+)\\*"), "$1")
-        .replace(Regex("^#{1,6}\\s+", RegexOption.MULTILINE), "")
-        .replace(Regex("^[-*]\\s+", RegexOption.MULTILINE), "")
-        .replace(Regex("\\s+"), " ")
-        .trim()
+    private fun stripMarkdownForSpeech(raw: String): String =
+        SpeechTextSanitizer.cleanForSpeech(raw)
 }

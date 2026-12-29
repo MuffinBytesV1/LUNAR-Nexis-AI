@@ -71,11 +71,13 @@ import com.example.data.currency.CurrencyInfo
 import com.example.data.currency.CurrencyRateRepository
 import com.example.data.currency.ExchangeRatesSnapshot
 import com.example.data.currency.SUPPORTED_CURRENCIES
+import com.example.ui.components.EclipseTopHeader
 import com.example.ui.components.LunarSpaceBackdrop
 import com.example.ui.components.NexisBrandMark
 import com.example.ui.theme.NexisBlack
 import com.example.ui.theme.NexisCharcoal
 import com.example.ui.theme.NexisError
+import com.example.ui.theme.NexisFrostWhite
 import com.example.ui.theme.NexisOrange
 import com.example.ui.theme.NexisOrangeBright
 import com.example.ui.theme.NexisOrangeContainer
@@ -95,6 +97,7 @@ private val QuickCompareCodes = listOf("USD", "EUR", "GBP", "CAD", "JMD", "JPY",
 @Composable
 fun MoneyConverterScreen(
     onAskLunar: (String) -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -171,53 +174,15 @@ fun MoneyConverterScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    NexisBrandMark(size = 24.dp, glowEnergy = if (isLoading) 0.8f else 0.2f)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Money Converter",
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                fontFamily = NexisSerifFontFamily,
-                            ),
-                            color = NexisTextPrimary,
-                        )
-                        Text(
-                            text = when {
-                                isLoading -> "Updating live rates..."
-                                snapshot != null && snapshot?.fromCache == false -> "Live · ${snapshot?.updatedLabel}"
-                                snapshot != null -> "Saved · ${snapshot?.updatedLabel}"
-                                else -> "Tap refresh to fetch live rates"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (snapshot?.fromCache == false) NexisOrangeCore else NexisTextMuted,
-                        )
-                    }
-                    IconButton(
-                        onClick = { refreshRates() },
-                        enabled = !isLoading,
-                        modifier = Modifier.testTag("fx_refresh_button"),
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                color = NexisOrangeBright,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = "Refresh live rates",
-                                tint = NexisOrangeBright,
-                            )
-                        }
-                    }
-                }
+                EclipseTopHeader(
+                    title = "Money Converter",
+                    onLeadingClick = onBack,
+                    leadingContentDescription = "Back to Chat",
+                    leadingTestTag = "fx_back_button",
+                    trailingIcon = Icons.Filled.Refresh,
+                    onTrailingClick = { refreshRates() },
+                    trailingContentDescription = "Refresh live rates",
+                )
             }
 
             if (errorMessage != null) {
@@ -399,7 +364,7 @@ fun MoneyConverterScreen(
                         Icon(
                             imageVector = Icons.Filled.SwapVert,
                             contentDescription = "Swap currencies",
-                            tint = NexisBlack,
+                            tint = NexisFrostWhite,
                             modifier = Modifier
                                 .size(26.dp)
                                 .graphicsLayer { rotationZ = swapRotation },
@@ -432,7 +397,7 @@ fun MoneyConverterScreen(
                 ) {
                     Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Ask Lunar about this rate", fontWeight = FontWeight.SemiBold)
+                    Text("Ask Zarb-AI about this rate", fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -581,7 +546,7 @@ private fun CurrencyPickerPill(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = NexisBlack.copy(alpha = 0.55f),
+        color = NexisCharcoal.copy(alpha = 0.92f),
         border = BorderStroke(1.dp, NexisOrangeBright.copy(alpha = 0.40f)),
         modifier = Modifier.testTag(testTag),
     ) {

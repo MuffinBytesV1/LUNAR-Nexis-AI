@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Lunar-The Next Gen AI"
+rootProject.name = "Mii AI"
 
 include(":app")
