@@ -52,10 +52,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,41 +80,72 @@ import com.example.data.voice.VoiceUiState
 fun MiiVoiceScreen(
     voiceState: VoiceUiState,
     screenShareState: ScreenShareState,
+    autoMicEnabled: Boolean = true,
+    onToggleAutoMic: (Boolean) -> Unit = {},
     onBack: () -> Unit,
     onStartListening: () -> Unit,
+    onPauseMicForSystemDialog: () -> Unit = {},
     onStopAll: () -> Unit,
     onCommentOnScreen: () -> Unit,
     onAskAboutScreen: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
-    var screenQuestion by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var screenQuestion by remember { mutableStateOf("") }
     BackHandler(onBack = onBack)
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) onStartListening()
-        else Toast.makeText(context, "Microphone permission is needed for Voice Mode", Toast.LENGTH_SHORT).show()
+        if (granted) {
+            onStartListening()
+        } else {
+            Toast.makeText(context, "Allow Microphone permission so Mii AI can listen automatically.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Automatically activate the mic (or ask for permission once) when opening Voice Mode
+    LaunchedEffect(Unit) {
+        if (!autoMicEnabled) return@LaunchedEffect
+        delay(180L)
+        if (voiceState.phase == VoicePhase.IDLE) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                onStartListening()
+            } else {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
     }
 
     val mediaProjectionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            ScreenCaptureService.start(context, result.resultCode, result.data!!)
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            ScreenCaptureService.start(context, result.resultCode, data)
         } else {
             Toast.makeText(context, "Screen sharing cancelled", Toast.LENGTH_SHORT).show()
         }
     }
 
-    val startScreenShareFlow = remember(context) {
-        {
-            val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
-            if (mgr != null) {
+    fun startScreenShareFlow() {
+        onPauseMicForSystemDialog()
+        val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+        if (mgr != null) {
+            try {
                 mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
-            } else {
-                Toast.makeText(context, "Screen sharing isn't supported on this device", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(
+                    context,
+                    "Screen sharing couldn't open: ${e.localizedMessage ?: "unsupported"}",
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
+        } else {
+            Toast.makeText(context, "Screen sharing isn't supported on this device", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -218,7 +251,7 @@ fun MiiVoiceScreen(
                     VoicePhase.THINKING -> "MAKI V2 is thinking..."
                     VoicePhase.SPEAKING -> "Speaking (emojis muted in audio)"
                     VoicePhase.ERROR -> "Voice error"
-                    VoicePhase.IDLE -> "Tap the mic to talk with Mii AI"
+                    VoicePhase.IDLE -> if (autoMicEnabled) "Auto-Mic ready — tap mic to speak" else "Tap the mic to talk with Mii AI"
                 },
                 style = MaterialTheme.typography.titleMedium,
                 color = MiiPalette.TextPrimary,
@@ -301,7 +334,7 @@ fun MiiVoiceScreen(
                     }
 
                     val frame = screenShareState.latestFrame
-                    if (screenShareState.isSharing && frame != null) {
+                    if (screenShareState.isSharing && frame != null && !frame.isRecycled) {
                         Spacer(Modifier.height(10.dp))
                         Image(
                             bitmap = frame.asImageBitmap(),
@@ -313,10 +346,10 @@ fun MiiVoiceScreen(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Color.Black),
                         )
-                    } else if (screenShareState.isSharing) {
+                    } else if (screenShareState.isSharing || screenShareState.isStarting) {
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "Capturing first live screen frame...",
+                            text = if (screenShareState.statusText.isNotBlank()) screenShareState.statusText else "Capturing first live screen frame...",
                             style = MaterialTheme.typography.bodySmall,
                             color = MiiPalette.LiveGreen,
                         )
@@ -382,52 +415,94 @@ fun MiiVoiceScreen(
                         ) {
                             Icon(Icons.Filled.PresentToAll, contentDescription = null, tint = MiiPalette.TextPrimary, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Start Screen Sharing", color = MiiPalette.TextPrimary)
+                            Text(
+                                if (screenShareState.isStarting) "Starting Screen Share..." else "Start Screen Sharing",
+                                color = MiiPalette.TextPrimary,
+                            )
                         }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Tip: Pick 'Entire screen' or 'A single app' in Android's popup.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MiiPalette.TextSecondary,
+                        )
                     }
                 }
             }
         }
 
         // Bottom Voice Controls
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 24.dp, top = 8.dp),
         ) {
-            if (isActive) {
-                Surface(
-                    color = MiiPalette.SurfaceElevated,
-                    shape = CircleShape,
-                    onClick = onStopAll,
-                    modifier = Modifier.size(64.dp).testTag("voice_stop_button"),
+            Surface(
+                color = if (autoMicEnabled) MiiPalette.LiveGreen.copy(alpha = 0.16f) else MiiPalette.Surface,
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, if (autoMicEnabled) MiiPalette.LiveGreen else MiiPalette.Border),
+                onClick = { onToggleAutoMic(!autoMicEnabled) },
+                modifier = Modifier.testTag("auto_mic_toggle"),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Stop, contentDescription = "Stop voice", tint = MiiPalette.White, modifier = Modifier.size(28.dp))
-                    }
+                    Icon(
+                        imageVector = if (autoMicEnabled) Icons.Filled.Mic else Icons.Filled.MicOff,
+                        contentDescription = if (autoMicEnabled) "Auto-Mic is on" else "Auto-Mic is off",
+                        tint = if (autoMicEnabled) MiiPalette.LiveGreen else MiiPalette.TextSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = if (autoMicEnabled) "Auto-Mic: ON (hands-free)" else "Auto-Mic: OFF (tap to talk)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (autoMicEnabled) MiiPalette.LiveGreen else MiiPalette.TextSecondary,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
-            } else {
-                Surface(
-                    color = MiiPalette.SendRed,
-                    shape = CircleShape,
-                    onClick = {
-                        val granted = ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.RECORD_AUDIO,
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (granted) onStartListening() else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    },
-                    modifier = Modifier.size(72.dp).testTag("voice_mic_button"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (voiceState.speechAvailable) Icons.Filled.Mic else Icons.Filled.MicOff,
-                            contentDescription = "Start speaking",
-                            tint = MiiPalette.White,
-                            modifier = Modifier.size(32.dp),
-                        )
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isActive) {
+                    Surface(
+                        color = MiiPalette.SurfaceElevated,
+                        shape = CircleShape,
+                        onClick = onStopAll,
+                        modifier = Modifier.size(64.dp).testTag("voice_stop_button"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Stop, contentDescription = "Stop voice", tint = MiiPalette.White, modifier = Modifier.size(28.dp))
+                        }
+                    }
+                } else {
+                    Surface(
+                        color = MiiPalette.SendRed,
+                        shape = CircleShape,
+                        onClick = {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (granted) onStartListening() else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                        modifier = Modifier.size(72.dp).testTag("voice_mic_button"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (voiceState.speechAvailable) Icons.Filled.Mic else Icons.Filled.MicOff,
+                                contentDescription = "Start speaking",
+                                tint = MiiPalette.White,
+                                modifier = Modifier.size(32.dp),
+                            )
+                        }
                     }
                 }
             }

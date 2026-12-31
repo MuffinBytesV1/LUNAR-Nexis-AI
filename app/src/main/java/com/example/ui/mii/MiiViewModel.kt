@@ -1,14 +1,17 @@
 package com.example.ui.mii
 
+import android.Manifest
 import android.app.Application
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.maki.GeminiMakiV2Provider
@@ -61,6 +64,7 @@ const val GUEST_FREE_MESSAGE_LIMIT = 10
 data class MiiSettingsState(
     val engine: MakiEngineOption = MakiEngineOption.MAKI_V2,
     val autoSpeak: Boolean = true,
+    val autoMic: Boolean = true,
     val speechRate: Float = 1.0f,
     val speechPitch: Float = 0.96f,
     val smoothTyping: Boolean = true,
@@ -126,6 +130,8 @@ class MiiViewModel(
     private var activeGenerationJob: Job? = null
     private var activeCodeJob: Job? = null
     private var activeMusicJob: Job? = null
+    private var autoListenJob: Job? = null
+    private var userStoppedVoice: Boolean = false
     private var userDisplayName: String = ""
     private var userEmail: String = ""
     private var ownerCommandHandler: (suspend (String) -> String)? = null
@@ -190,13 +196,20 @@ class MiiViewModel(
 
     fun navigateTo(screen: MiiScreen) {
         if (screen != MiiScreen.VOICE && _uiState.value.currentScreen == MiiScreen.VOICE) {
+            autoListenJob?.cancel()
+            autoListenJob = null
             voiceController.stopAll()
+        }
+        if (screen == MiiScreen.VOICE) {
+            userStoppedVoice = false
         }
         _uiState.update { it.copy(currentScreen = screen) }
     }
 
     fun navigateBackToChat() {
         if (_uiState.value.currentScreen == MiiScreen.VOICE) {
+            autoListenJob?.cancel()
+            autoListenJob = null
             voiceController.stopAll()
         }
         _uiState.update { it.copy(currentScreen = MiiScreen.CHAT) }
@@ -319,6 +332,81 @@ class MiiViewModel(
     fun updateAutoSpeak(enabled: Boolean) {
         _uiState.update { it.copy(settings = it.settings.copy(autoSpeak = enabled)) }
         persistSettings(_uiState.value.settings)
+    }
+
+    fun updateAutoMic(enabled: Boolean) {
+        _uiState.update { it.copy(settings = it.settings.copy(autoMic = enabled)) }
+        persistSettings(_uiState.value.settings)
+        if (!enabled) {
+            autoListenJob?.cancel()
+            autoListenJob = null
+        } else if (_uiState.value.currentScreen == MiiScreen.VOICE) {
+            userStoppedVoice = false
+            maybeAutoRestartListening(delayMs = 150L)
+        }
+    }
+
+    fun startVoiceListening() {
+        val granted = ContextCompat.checkSelfPermission(
+            appContext,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) return
+        if (_uiState.value.showSignInGate && !_uiState.value.isSignedIn) return
+
+        userStoppedVoice = false
+        autoListenJob?.cancel()
+        autoListenJob = null
+        voiceController.startListening(
+            onFinalResult = { spoken ->
+                sendVoicePrompt(
+                    spokenText = spoken,
+                    includeLiveScreen = ScreenShareHolder.state.value.isSharing,
+                )
+            },
+        )
+    }
+
+    fun pauseVoiceForSystemDialog() {
+        autoListenJob?.cancel()
+        autoListenJob = null
+        if (voiceController.state.value.phase == VoicePhase.LISTENING) {
+            voiceController.stopListening()
+        }
+    }
+
+    fun stopVoiceAll() {
+        userStoppedVoice = true
+        autoListenJob?.cancel()
+        autoListenJob = null
+        stopGeneration()
+        voiceController.stopAll()
+    }
+
+    private fun maybeAutoRestartListening(delayMs: Long = 450L) {
+        if (!_uiState.value.settings.autoMic) return
+        if (_uiState.value.currentScreen != MiiScreen.VOICE) return
+        if (userStoppedVoice) return
+        autoListenJob?.cancel()
+        autoListenJob = viewModelScope.launch {
+            delay(delayMs)
+            val s = _uiState.value
+            val hasMic = ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED
+            val canListen = s.currentScreen == MiiScreen.VOICE &&
+                s.settings.autoMic &&
+                !userStoppedVoice &&
+                !s.isGenerating &&
+                (!s.showSignInGate || s.isSignedIn) &&
+                hasMic &&
+                voiceController.state.value.speechAvailable &&
+                voiceController.state.value.phase == VoicePhase.IDLE
+            if (canListen) {
+                startVoiceListening()
+            }
+        }
     }
 
     fun updateSpeechRate(rate: Float) {
@@ -470,7 +558,14 @@ class MiiViewModel(
     fun sendVoicePrompt(spokenText: String, includeLiveScreen: Boolean) {
         val prompt = spokenText.trim()
         if (prompt.isEmpty()) return
-        if (!checkGuestGateOrConsume()) return
+        if (!checkGuestGateOrConsume()) {
+            autoListenJob?.cancel()
+            autoListenJob = null
+            voiceController.stopAll()
+            return
+        }
+        autoListenJob?.cancel()
+        autoListenJob = null
         stopGeneration()
         voiceController.setThinking(prompt)
         val liveFrame: Bitmap? = if (includeLiveScreen && ScreenShareHolder.state.value.isSharing) {
@@ -705,9 +800,13 @@ class MiiViewModel(
                         text = cleanFinalText,
                         rate = s.speechRate,
                         pitch = s.speechPitch,
+                        onDone = {
+                            maybeAutoRestartListening(delayMs = 420L)
+                        },
                     )
                 } else if (isVoiceMode) {
                     voiceController.setIdleWithResponse(cleanFinalText)
+                    maybeAutoRestartListening(delayMs = 350L)
                 }
             } catch (e: CancellationException) {
                 streamFinished.set(true)
@@ -904,6 +1003,7 @@ class MiiViewModel(
     private fun loadSettings(): MiiSettingsState = MiiSettingsState(
         engine = MakiEngineOption.fromId(prefs.getString("engine_id", MakiEngineOption.MAKI_V2.id) ?: MakiEngineOption.MAKI_V2.id),
         autoSpeak = prefs.getBoolean("auto_speak", true),
+        autoMic = prefs.getBoolean("auto_mic", true),
         speechRate = prefs.getFloat("speech_rate", 1.0f),
         speechPitch = prefs.getFloat("speech_pitch", 0.96f),
         smoothTyping = prefs.getBoolean("smooth_typing", true),
@@ -913,6 +1013,7 @@ class MiiViewModel(
         prefs.edit()
             .putString("engine_id", s.engine.id)
             .putBoolean("auto_speak", s.autoSpeak)
+            .putBoolean("auto_mic", s.autoMic)
             .putFloat("speech_rate", s.speechRate)
             .putFloat("speech_pitch", s.speechPitch)
             .putBoolean("smooth_typing", s.smoothTyping)
@@ -923,6 +1024,7 @@ class MiiViewModel(
     }
 
     override fun onCleared() {
+        autoListenJob?.cancel()
         stopGeneration()
         activeCodeJob?.cancel()
         activeMusicJob?.cancel()

@@ -1,7 +1,9 @@
 package com.example.data.voice
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +13,7 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -97,6 +100,7 @@ class VoiceController(private val context: Context) {
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
                             mainHandler.post {
+                                onSpeakDoneCallback = null
                                 if (_state.value.phase == VoicePhase.SPEAKING) {
                                     _state.value = _state.value.copy(
                                         phase = VoicePhase.IDLE,
@@ -135,8 +139,23 @@ class VoiceController(private val context: Context) {
     ) {
         mainHandler.post {
             stopSpeakingInternal()
-            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-                val msg = "Voice recognition isn't available on this device. You can type a prompt below."
+            val hasMicPermission = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!hasMicPermission) {
+                val msg = "Microphone permission is required for Voice Mode."
+                _state.value = _state.value.copy(
+                    phase = VoicePhase.ERROR,
+                    errorMessage = msg,
+                )
+                onError(msg)
+                return@post
+            }
+            val available = SpeechRecognizer.isRecognitionAvailable(context)
+            _state.value = _state.value.copy(speechAvailable = available)
+            if (!available) {
+                val msg = "Speech recognition isn't available on this phone. Make sure Google or Samsung Speech Services is enabled."
                 _state.value = _state.value.copy(
                     phase = VoicePhase.ERROR,
                     speechAvailable = false,
@@ -233,14 +252,14 @@ class VoiceController(private val context: Context) {
                             return
                         }
                         val message = when (error) {
-                            SpeechRecognizer.ERROR_NO_MATCH -> "Didn't catch that. Speak clearly right after tapping the mic."
-                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Listening timed out. Tap the mic and speak."
+                            SpeechRecognizer.ERROR_NO_MATCH -> "Didn't catch that. Speak clearly or tap the mic to try again."
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Listening paused after silence. Tap the mic when you're ready."
                             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required."
                             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
                                 "Speech recognition needs internet on this phone. Check your connection."
                             SpeechRecognizer.ERROR_AUDIO -> "Audio recording issue. Check if another app is using the mic."
                             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Voice engine is busy. Wait a second and tap again."
-                            else -> "Couldn't process audio (code $error). Try tapping the mic again."
+                            else -> "Couldn't process audio (code $error). Try again."
                         }
                         _state.value = _state.value.copy(
                             phase = VoicePhase.IDLE,

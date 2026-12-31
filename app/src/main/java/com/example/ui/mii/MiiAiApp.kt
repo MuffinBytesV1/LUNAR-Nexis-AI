@@ -202,18 +202,12 @@ fun MiiAiApp(
             MiiScreen.VOICE -> MiiVoiceScreen(
                 voiceState = voiceState,
                 screenShareState = screenShareState,
+                autoMicEnabled = uiState.settings.autoMic,
+                onToggleAutoMic = viewModel::updateAutoMic,
                 onBack = viewModel::navigateBackToChat,
-                onStartListening = {
-                    viewModel.voiceController.startListening(
-                        onFinalResult = { spoken ->
-                            viewModel.sendVoicePrompt(spoken, includeLiveScreen = screenShareState.isSharing)
-                        },
-                    )
-                },
-                onStopAll = {
-                    viewModel.stopGeneration()
-                    viewModel.voiceController.stopAll()
-                },
+                onStartListening = viewModel::startVoiceListening,
+                onPauseMicForSystemDialog = viewModel::pauseVoiceForSystemDialog,
+                onStopAll = viewModel::stopVoiceAll,
                 onCommentOnScreen = viewModel::commentOnLiveScreen,
                 onAskAboutScreen = { q ->
                     viewModel.sendVoicePrompt(q, includeLiveScreen = true)

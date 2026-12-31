@@ -123,4 +123,36 @@ class MiiLogicTest {
         assertTrue(engine.state.value.pattern[com.example.data.music.DrumTrack.HIHAT]?.size == com.example.data.music.BEAT_STEPS)
         engine.release()
     }
+
+    @Test
+    fun screenFrameMathHandlesOddSizesAndMissingRowPadding() {
+        val (w, h) = com.example.data.screen.ScreenFrameMath.computeScaledEvenSize(721, 1601)
+        assertTrue(w % 2 == 0)
+        assertTrue(h % 2 == 0)
+        assertTrue(w <= 720)
+
+        // Simulate a 2x2 RGBA frame where rowStride=16 (8 bytes padding per row),
+        // but the last row omits the trailing 8 padding bytes (total 24 bytes instead of 32).
+        val width = 2
+        val height = 2
+        val rowStride = 16
+        val bytes = ByteArray(24)
+        // Row 0 pixel 0 (RGBA): 1,2,3,4; pixel 1: 5,6,7,8
+        bytes[0] = 1; bytes[1] = 2; bytes[2] = 3; bytes[3] = 4
+        bytes[4] = 5; bytes[5] = 6; bytes[6] = 7; bytes[7] = 8
+        // Row 1 pixel 0 (RGBA): 9,10,11,12; pixel 1: 13,14,15,16
+        bytes[16] = 9; bytes[17] = 10; bytes[18] = 11; bytes[19] = 12
+        bytes[20] = 13; bytes[21] = 14; bytes[22] = 15; bytes[23] = 16
+
+        val packed = com.example.data.screen.ScreenFrameMath.packRgbaRows(
+            src = java.nio.ByteBuffer.wrap(bytes),
+            width = width,
+            height = height,
+            pixelStride = 4,
+            rowStride = rowStride,
+        )
+        assertTrue(packed.size == width * height * 4)
+        assertTrue(packed[0].toInt() == 1 && packed[7].toInt() == 8)
+        assertTrue(packed[8].toInt() == 9 && packed[15].toInt() == 16)
+    }
 }
