@@ -543,7 +543,7 @@ class GeminiMakiV2Provider(
             "billing" in lower || "blaze" in lower || "free tier" in lower ->
                 "AI image generation requires your Firebase project to be on the Blaze pay-as-you-go plan. ($raw)"
             "app check" in lower || "403" in lower ->
-                "Firebase App Check rejected this request. Make sure Firebase AI Logic is provisioned and the app signature matches."
+                "Firebase App Check rejected this request (${if (raw.isNotBlank()) raw.take(180) else "HTTP 403"}). Try updating from the latest GitHub APK after refreshing AI Logic & App Check."
             "quota" in lower || "429" in lower || error is QuotaExceededException ->
                 "Rate limit or quota reached right now. Wait a moment and try again. ($raw)"
             "network" in lower || "unable to resolve host" in lower || "connect" in lower ->
