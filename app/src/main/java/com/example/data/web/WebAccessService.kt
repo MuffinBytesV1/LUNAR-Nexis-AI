@@ -62,7 +62,7 @@ class WebAccessService {
         "latest", "news", "today", "yesterday", "right now", "current", "currently",
         "weather", "forecast", "temperature", "price", "stock", "score", "who won",
         "release date", "2025", "2026", "2027", "website", "link", "url", "trending", "live",
-        "research", "iketchumall", "cryy", "wittyyy", "ayowitty", "kaisani", "nintendo", "wii", "miitopia", "tomodachi",
+        "research", "iketchumall", "cryy", "wittyyy", "ayowitty", "kaisani", "bandlab", "fl studio", "nintendo", "wii", "miitopia", "tomodachi",
         "youtube", "video", "watch", "tiktok", "animate", "animation", "expression",
         "facial", "download", "export", "app", "apps", "software", "tool", "maker",
         "customize", "best ", "find ", "recommend", "tutorial", "how to",

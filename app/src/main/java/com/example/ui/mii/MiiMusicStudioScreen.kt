@@ -86,7 +86,19 @@ fun MiiMusicStudioScreen(
     BackHandler(onBack = onBack)
 
     val genres = listOf("Cryy", "Trap", "Boom Bap", "R&B", "Lo-Fi", "Drill", "Pop", "Afrobeats", "Indie")
-    val modes = listOf("Full Song", "Catchy Hook", "Fix My Lyrics", "Beat Blueprint")
+    val modes = listOf("Beat + Lyrics", "Vocal Coach", "DAW Tutor", "Fix My Lyrics")
+    val vocalQuickTopics = listOf(
+        "Stop voice cracks on high notes",
+        "5-minute warm-up before recording",
+        "Smooth Cryy falsetto & mix voice",
+        "Sing on pitch with breath control",
+    )
+    val dawQuickTopics = listOf(
+        "BandLab Mobile: record & tune vocals",
+        "FL Studio Mobile: make a Cryy beat",
+        "FL Studio PC: 808 glides & mixing",
+        "Best free mobile & PC beat apps",
+    )
     var selectedGenre by remember { mutableStateOf(genres.first()) }
     var selectedMode by remember { mutableStateOf(modes.first()) }
     var topicInput by remember { mutableStateOf("") }
@@ -163,6 +175,23 @@ fun MiiMusicStudioScreen(
                                     tint = MiiPalette.White,
                                 )
                             }
+                        }
+                    }
+
+                    if (!beatState.lastAiBeatName.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            color = MiiPalette.LinkBlue.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, MiiPalette.LinkBlue.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth().testTag("ai_beat_loaded_badge"),
+                        ) {
+                            Text(
+                                text = "AI Beat loaded: ${beatState.lastAiBeatName} · ${beatState.bpm} BPM — tap Play!",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MiiPalette.LinkBlue,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            )
                         }
                     }
 
@@ -303,9 +332,14 @@ fun MiiMusicStudioScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text("AI Lyric Writer & Producer", style = MaterialTheme.typography.titleSmall, color = MiiPalette.TextPrimary)
+                    Text("AI Beat Maker, Vocal Coach & DAW Tutor", style = MaterialTheme.typography.titleSmall, color = MiiPalette.TextPrimary)
                     Text(
-                        text = "Writes human-sounding lyrics with zero AI clichés — matched to your live ${beatState.bpm} BPM beat.",
+                        text = when (selectedMode) {
+                            "Vocal Coach" -> "Fixes voice cracks, smooths mixed voice, warms you up, and sharpens pitch control."
+                            "DAW Tutor" -> "Step-by-step guides for BandLab Mobile, FL Studio Mobile, FL Studio PC & more."
+                            "Fix My Lyrics" -> "Tightens your draft lyrics to hit cleanly on the ${beatState.bpm} BPM pocket."
+                            else -> "Writes human-sounding lyrics AND builds a playable beat straight into the Beat Maker."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MiiPalette.TextSecondary,
                     )
@@ -378,14 +412,46 @@ fun MiiMusicStudioScreen(
                         )
                     }
 
+                    if (selectedMode == "Vocal Coach" || selectedMode == "DAW Tutor") {
+                        val quickList = if (selectedMode == "Vocal Coach") vocalQuickTopics else dawQuickTopics
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        ) {
+                            quickList.forEach { quick ->
+                                Surface(
+                                    color = MiiPalette.SurfaceElevated,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, MiiPalette.Border),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { topicInput = quick },
+                                ) {
+                                    Text(
+                                        text = quick,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MiiPalette.TextPrimary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = topicInput,
                         onValueChange = { topicInput = it },
                         label = {
                             Text(
-                                if (selectedMode == "Fix My Lyrics") "Paste your draft lyrics here"
-                                else "Story, mood, hook idea, or beat vibe"
+                                when (selectedMode) {
+                                    "Fix My Lyrics" -> "Paste your draft lyrics here"
+                                    "Vocal Coach" -> "Where does your voice crack or need work?"
+                                    "DAW Tutor" -> "Ask about BandLab Mobile, FL Studio Mobile, or PC"
+                                    else -> "Song mood, story, or beat idea"
+                                }
                             )
                         },
                         minLines = 3,
@@ -405,7 +471,12 @@ fun MiiMusicStudioScreen(
                             Spacer(Modifier.width(8.dp))
                         }
                         Text(
-                            text = if (isRunning) "Cooking..." else "Generate $selectedMode ($selectedGenre)",
+                            text = if (isRunning) "Working..." else when (selectedMode) {
+                                "Vocal Coach" -> "Coach Me ($selectedGenre)"
+                                "DAW Tutor" -> "Show Step-by-Step Guide"
+                                "Fix My Lyrics" -> "Rewrite My Lyrics"
+                                else -> "Make Beat + Lyrics ($selectedGenre)"
+                            },
                             color = MiiPalette.White,
                             fontSize = 14.sp,
                         )

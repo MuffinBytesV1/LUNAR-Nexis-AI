@@ -61,7 +61,7 @@ class MiiLogicTest {
         engine.toggleStep(com.example.data.music.DrumTrack.KICK, 2)
         val after = engine.state.value.pattern[com.example.data.music.DrumTrack.KICK]?.get(2) ?: false
         assertTrue(before != after)
-        assertTrue(engine.state.value.formatPatternForPrompt().contains("140 BPM"))
+        assertTrue(engine.state.value.formatPatternForPrompt().contains("152 BPM"))
         engine.release()
     }
 
@@ -90,5 +90,37 @@ class MiiLogicTest {
         assertTrue(com.example.data.music.BeatPreset.ALL.contains(cryy))
         assertTrue(cryy.bpm == 152)
         assertTrue(cryy.pattern.values.all { it.size == com.example.data.music.BEAT_STEPS })
+    }
+
+    @Test
+    fun aiBeatSpecVocalCoachAndDawTutorWork() {
+        val prompt = MiiKnowledgeBase.buildSystemPrompt(
+            isVoiceMode = false,
+            isScreenSharing = false,
+            userDisplayName = "Muffin",
+            userEmail = "uwainporter341@gmail.com",
+        )
+        assertTrue(prompt.contains("[[BEAT_SPEC:"))
+        assertTrue(prompt.contains("VOCAL COACH"))
+        assertTrue(prompt.contains("voice cracks"))
+        assertTrue(prompt.contains("BandLab Mobile"))
+        assertTrue(prompt.contains("FL Studio Mobile"))
+        assertTrue(prompt.contains("FL Studio PC"))
+
+        val rawReply = """
+            Here is your Cryy hook!
+            [[BEAT_SPEC:name=Late Cryy;bpm=156;swing=0.08;root=69.3;kick=x...x...x..x..x.;snare=....x.......x...;hat=x x x . x x x . x x x . x x x .;open=......x.......x.;bass=x...x...x..x..x.]]
+        """.trimIndent()
+        val stripped = com.example.data.music.MiiBeatEngine.stripStreamingBeatTag("Hook line\n[[BEAT_SPEC:name=Late")
+        assertFalse(stripped.contains("BEAT_SPEC"))
+
+        val engine = com.example.data.music.MiiBeatEngine()
+        val parsed = engine.parseAndApplyAiBeat(rawReply)
+        assertFalse(parsed.cleanText.contains("BEAT_SPEC"))
+        assertTrue(parsed.preset != null)
+        assertTrue(engine.state.value.bpm == 156)
+        assertTrue(engine.state.value.lastAiBeatName == "Late Cryy")
+        assertTrue(engine.state.value.pattern[com.example.data.music.DrumTrack.HIHAT]?.size == com.example.data.music.BEAT_STEPS)
+        engine.release()
     }
 }

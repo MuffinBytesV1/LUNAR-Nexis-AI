@@ -138,16 +138,19 @@ data class BeatPreset(
 }
 
 data class BeatStudioState(
-    val activePresetId: String = BeatPreset.TRAP.id,
-    val bpm: Int = BeatPreset.TRAP.bpm,
-    val swing: Float = BeatPreset.TRAP.swing,
-    val rootFreqHz: Float = BeatPreset.TRAP.rootFreqHz,
-    val pattern: Map<DrumTrack, List<Boolean>> = BeatPreset.TRAP.pattern,
+    val activePresetId: String = BeatPreset.CRYY.id,
+    val bpm: Int = BeatPreset.CRYY.bpm,
+    val swing: Float = BeatPreset.CRYY.swing,
+    val rootFreqHz: Float = BeatPreset.CRYY.rootFreqHz,
+    val pattern: Map<DrumTrack, List<Boolean>> = BeatPreset.CRYY.pattern,
     val isPlaying: Boolean = false,
     val currentStep: Int = -1,
+    val lastAiBeatName: String? = null,
 ) {
     fun formatPatternForPrompt(): String = buildString {
-        val presetName = BeatPreset.ALL.firstOrNull { it.id == activePresetId }?.name ?: "Custom"
+        val presetName = lastAiBeatName
+            ?: BeatPreset.ALL.firstOrNull { it.id == activePresetId }?.name
+            ?: "Custom"
         append("Beat Studio: $presetName, $bpm BPM, ${(swing * 100).toInt()}% swing\n")
         DrumTrack.entries.forEach { track ->
             val line = pattern[track].orEmpty().joinToString("") { if (it) "x" else "." }
@@ -156,11 +159,78 @@ data class BeatStudioState(
     }
 }
 
+data class ParsedBeatReply(
+    val cleanText: String,
+    val preset: BeatPreset?,
+)
+
 /**
  * Real 16-step PCM drum & 808 synthesizer powered by Android AudioTrack.
  * Generates punchy kicks, crisp snares, hats, and tuned sub-808 bass live on device.
+ * Also supports loading custom beats directly from AI [[BEAT_SPEC:...]] directives.
  */
 class MiiBeatEngine {
+    companion object {
+        private val beatSpecRegex = Regex("""\[\[BEAT_SPEC:([^\]]+)]]""", RegexOption.IGNORE_CASE)
+        private val partialBeatTagRegex = Regex("""\[\[BEAT_SPEC:.*$""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+
+        fun stripStreamingBeatTag(text: String): String =
+            text.replace(beatSpecRegex, "").replace(partialBeatTagRegex, "").trimEnd()
+
+        fun parseBeatSpec(rawText: String): ParsedBeatReply {
+            val match = beatSpecRegex.find(rawText) ?: return ParsedBeatReply(rawText, null)
+            val fields = mutableMapOf<String, String>()
+            match.groupValues[1].split(';', '\n').forEach { entry ->
+                val idx = entry.indexOf('=')
+                if (idx > 0) {
+                    val key = entry.substring(0, idx).trim().lowercase()
+                    val value = entry.substring(idx + 1).trim()
+                    if (key.isNotEmpty() && value.isNotEmpty()) {
+                        fields[key] = value
+                    }
+                }
+            }
+
+            fun parseRow(raw: String?, fallback: List<Boolean>): List<Boolean> {
+                if (raw.isNullOrBlank()) return fallback
+                val bits = raw.lowercase().filter { it == 'x' || it == '.' || it == '-' || it == '1' || it == '0' }
+                    .take(BEAT_STEPS)
+                    .map { it == 'x' || it == '1' }
+                if (bits.isEmpty()) return fallback
+                return if (bits.size < BEAT_STEPS) bits + List(BEAT_STEPS - bits.size) { false } else bits
+            }
+
+            val bpm = fields["bpm"]?.filter { it.isDigit() }?.toIntOrNull()?.coerceIn(65, 180) ?: 140
+            val rawSwing = fields["swing"]?.toFloatOrNull() ?: 0.08f
+            val swing = (if (rawSwing > 1f) rawSwing / 100f else rawSwing).coerceIn(0f, 0.4f)
+            val rootHz = fields["root"]?.toFloatOrNull()?.coerceIn(36f, 110f) ?: 65.41f
+            val name = fields["name"]?.take(28)?.ifBlank { "AI Custom" } ?: "AI Custom"
+
+            val kick = parseRow(fields["kick"], BeatPreset.CRYY.pattern[DrumTrack.KICK].orEmpty())
+            val snare = parseRow(fields["snare"], BeatPreset.CRYY.pattern[DrumTrack.SNARE].orEmpty())
+            val hat = parseRow(fields["hat"] ?: fields["hihat"], BeatPreset.CRYY.pattern[DrumTrack.HIHAT].orEmpty())
+            val open = parseRow(fields["open"] ?: fields["openhat"], BeatPreset.CRYY.pattern[DrumTrack.OPEN_HAT].orEmpty())
+            val bass = parseRow(fields["bass"] ?: fields["808"] ?: fields["bass808"], kick)
+
+            val preset = BeatPreset(
+                id = "ai_${name.lowercase().replace(Regex("[^a-z0-9]+"), "_")}",
+                name = name,
+                bpm = bpm,
+                swing = swing,
+                rootFreqHz = rootHz,
+                pattern = mapOf(
+                    DrumTrack.KICK to kick,
+                    DrumTrack.SNARE to snare,
+                    DrumTrack.HIHAT to hat,
+                    DrumTrack.OPEN_HAT to open,
+                    DrumTrack.BASS_808 to bass,
+                ),
+            )
+            val clean = rawText.replace(beatSpecRegex, "").trim()
+            return ParsedBeatReply(cleanText = clean, preset = preset)
+        }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var playJob: Job? = null
     private var audioTrack: AudioTrack? = null
@@ -176,7 +246,7 @@ class MiiBeatEngine {
     private var bassCacheFreq = 0f
     private var bassBuf = FloatArray(0)
 
-    fun loadPreset(preset: BeatPreset) {
+    fun loadPreset(preset: BeatPreset, isAiGenerated: Boolean = false) {
         _state.update {
             it.copy(
                 activePresetId = preset.id,
@@ -184,8 +254,17 @@ class MiiBeatEngine {
                 swing = preset.swing,
                 rootFreqHz = preset.rootFreqHz,
                 pattern = preset.pattern.mapValues { e -> e.value.toList() },
+                lastAiBeatName = if (isAiGenerated) preset.name else null,
             )
         }
+    }
+
+    fun parseAndApplyAiBeat(rawText: String): ParsedBeatReply {
+        val parsed = parseBeatSpec(rawText)
+        if (parsed.preset != null) {
+            loadPreset(parsed.preset, isAiGenerated = true)
+        }
+        return parsed
     }
 
     fun setBpm(bpm: Int) {

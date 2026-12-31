@@ -641,7 +641,9 @@ class MiiViewModel(
                             else -> 2
                         }
                         shownLen = (shownLen + step).coerceAtMost(target.length)
-                        val slice = target.substring(0, shownLen)
+                        val slice = com.example.data.music.MiiBeatEngine.stripStreamingBeatTag(
+                            target.substring(0, shownLen)
+                        )
                         _uiState.update { it.copy(streamingDisplayText = slice) }
                         if (isVoiceMode) voiceController.updateStreamingResponse(slice)
                         delay(if (smoothTyping) 24L else 10L)
@@ -680,25 +682,32 @@ class MiiViewModel(
                 streamFinished.set(true)
                 revealJob.join()
 
+                val parsedBeat = beatEngine.parseAndApplyAiBeat(result.text)
+                val cleanFinalText = parsedBeat.cleanText
                 val finalLabel = if (result.usedFallback) "${result.usedEngine.displayName} (fallback)" else result.usedEngine.displayName
-                dao.updateMessageContent(modelMsgId, result.text, finalLabel, isError = false)
+                dao.updateMessageContent(modelMsgId, cleanFinalText, finalLabel, isError = false)
                 dao.touchConversation(convoId, result.usedEngine.id, System.currentTimeMillis())
+                if (parsedBeat.preset != null) {
+                    _uiState.update { s ->
+                        s.copy(statusNotice = "Loaded AI beat \"${parsedBeat.preset.name}\" (${parsedBeat.preset.bpm} BPM) in Beat Maker")
+                    }
+                }
                 if (result.sources.isNotEmpty()) {
                     _uiState.update { s ->
                         s.copy(activeSourcesByMsgId = s.activeSourcesByMsgId + (modelMsgId to result.sources))
                     }
                 }
-                cloudSync.syncMessage(convoId, modelMsgId, "assistant", result.text, finalLabel, isVoiceMode)
+                cloudSync.syncMessage(convoId, modelMsgId, "assistant", cleanFinalText, finalLabel, isVoiceMode)
 
                 if (isVoiceMode && _uiState.value.settings.autoSpeak) {
                     val s = _uiState.value.settings
                     voiceController.speak(
-                        text = result.text,
+                        text = cleanFinalText,
                         rate = s.speechRate,
                         pitch = s.speechPitch,
                     )
                 } else if (isVoiceMode) {
-                    voiceController.setIdleWithResponse(result.text)
+                    voiceController.setIdleWithResponse(cleanFinalText)
                 }
             } catch (e: CancellationException) {
                 streamFinished.set(true)
@@ -743,18 +752,44 @@ class MiiViewModel(
                     clean.contains("wittyyy", ignoreCase = true) ||
                     clean.contains("kaisani", ignoreCase = true)
                 val prompt = buildString {
-                    appendLine("[LYRICS & BEAT STUDIO — Mode: $mode | Genre: $genre]")
-                    appendLine("Active beat in user's Beat Studio:")
-                    appendLine(beatContext)
-                    if (isCryy) {
-                        appendLine("STYLE TARGET — CRYY GENRE (credited to iketchumall_ on TikTok, wittyyy, and kaisani):")
-                        appendLine("- Blend fast bouncy electronic/Jersey-club-style percussion (145–165 BPM, sweet spot 152 BPM) with melancholic, atmospheric emo-pluggnb minor chords and shimmering synths.")
-                        appendLine("- Write emotional, raw, late-night relatable hooks and tight melodic phrasing locked to the bouncy kick/808 pocket, with subtle cues like (pitched up), (soft falsetto), or (reverb tail).")
-                        appendLine("- Never copy copyrighted lyrics or invent fake songs for those artists.")
+                    when (mode) {
+                        "Vocal Coach" -> {
+                            appendLine("[PRO VOCAL COACH — Target Style: $genre]")
+                            appendLine("User vocal question / goal:")
+                            appendLine(clean)
+                            appendLine("Teach step-by-step how to sing cleanly, on pitch, and WITHOUT unwanted voice cracks: diagnose likely tension/register causes, explain diaphragmatic breath support & smooth mixed-voice passaggio transitions, give 3 practical daily drills (with reps and how it should feel), and include tips tailored to $genre.")
+                        }
+                        "DAW Tutor" -> {
+                            appendLine("[MOBILE & PC MUSIC APP TUTOR — Genre Focus: $genre]")
+                            appendLine("User question / app:")
+                            appendLine(clean)
+                            appendLine("Give crystal-clear, numbered, tap-by-tap instructions for BandLab Mobile, FL Studio Mobile, and/or FL Studio PC / other PC DAWs as requested — exact menus, track setup, AutoPitch/EQ/Comp/Reverb chains, 808 glides, sidechaining, and export settings.")
+                        }
+                        "Fix My Lyrics" -> {
+                            appendLine("[HUMAN LYRIC EDITOR — Genre: $genre | Active BPM: ${beatEngine.state.value.bpm}]")
+                            appendLine("User draft lyrics:")
+                            appendLine(clean)
+                            appendLine("Critique syllable flow, rhythm, and clichés honestly, then provide a tighter human-sounding rewrite matched to ${beatEngine.state.value.bpm} BPM.")
+                        }
+                        else -> {
+                            appendLine("[FULL TRACK: AI BEAT + LYRICS — Mode: $mode | Genre: $genre]")
+                            appendLine("Current Beat Maker state (replace with your new custom beat!):")
+                            appendLine(beatContext)
+                            if (isCryy) {
+                                appendLine("STYLE TARGET — CRYY GENRE (credited to iketchumall_ on TikTok, wittyyy, and kaisani):")
+                                appendLine("- Blend fast bouncy electronic/Jersey-club-style percussion (145–165 BPM, sweet spot 152 BPM) with melancholic, atmospheric emo-pluggnb minor chords and shimmering synths.")
+                                appendLine("- Write emotional, raw, late-night relatable hooks and tight melodic phrasing locked to the bouncy kick/808 pocket, with subtle cues like (pitched up), (soft falsetto), or (reverb tail).")
+                                appendLine("- Never copy copyrighted lyrics or invent fake songs for those artists.")
+                            }
+                            appendLine("User request / vibe:")
+                            appendLine(clean)
+                            appendLine("1. Write original, human-sounding lyrics with zero AI clichés and exact syllable flow locked to the beat's BPM.")
+                            appendLine("2. Include key, scale, chord progression, arrangement, and quick BandLab Mobile / FL Studio Mobile recreation tips.")
+                            appendLine("3. MANDATORY: End on the final line with a real playable 16-step beat directive so Mii AI's Beat Maker loads your beat automatically:")
+                            appendLine("[[BEAT_SPEC:name=Short Beat Name;bpm=152;swing=0.06;root=69.3;kick=x...x...x..x..x.;snare=....x.......x...;hat=x.xxx.xxx.xxxxx.;open=......x.......x.;bass=x...x...x..x..x.]]")
+                            appendLine("(Every row must be exactly 16 characters of `x` and `.`, tailored freshly to this $genre track!)")
+                        }
                     }
-                    appendLine("User request / draft:")
-                    appendLine(clean)
-                    appendLine("Deliver raw, human-sounding songwriting with zero AI clichés and exact syllable flow locked to ${beatEngine.state.value.bpm} BPM. If making a beat blueprint, include key, scale, chords, 16-step drums, sound layering, and mix notes.")
                 }
                 val res = aiProvider.streamResponse(
                     engine = _uiState.value.settings.engine,
@@ -763,10 +798,20 @@ class MiiViewModel(
                     userDisplayName = userDisplayName,
                     userEmail = userEmail,
                     onPartial = { partial, _, _ ->
-                        _uiState.update { it.copy(musicPromptResult = partial) }
+                        val cleaned = com.example.data.music.MiiBeatEngine.stripStreamingBeatTag(partial)
+                        _uiState.update { it.copy(musicPromptResult = cleaned) }
                     },
                 )
-                _uiState.update { it.copy(musicPromptResult = res.text, isMusicRunning = false) }
+                val parsedBeat = beatEngine.parseAndApplyAiBeat(res.text)
+                _uiState.update {
+                    it.copy(
+                        musicPromptResult = parsedBeat.cleanText,
+                        isMusicRunning = false,
+                        statusNotice = parsedBeat.preset?.let { b ->
+                            "AI beat loaded: ${b.name} (${b.bpm} BPM)"
+                        } ?: it.statusNotice,
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
