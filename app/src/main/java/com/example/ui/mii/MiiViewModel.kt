@@ -737,10 +737,21 @@ class MiiViewModel(
             _uiState.update { it.copy(isMusicRunning = true, musicError = null, musicPromptResult = "") }
             try {
                 val beatContext = beatEngine.state.value.formatPatternForPrompt()
+                val isCryy = genre.equals("Cryy", ignoreCase = true) ||
+                    clean.contains("cryy", ignoreCase = true) ||
+                    clean.contains("iketchumall", ignoreCase = true) ||
+                    clean.contains("wittyyy", ignoreCase = true) ||
+                    clean.contains("kaisani", ignoreCase = true)
                 val prompt = buildString {
                     appendLine("[LYRICS & BEAT STUDIO — Mode: $mode | Genre: $genre]")
                     appendLine("Active beat in user's Beat Studio:")
                     appendLine(beatContext)
+                    if (isCryy) {
+                        appendLine("STYLE TARGET — CRYY GENRE (credited to iketchumall_ on TikTok, wittyyy, and kaisani):")
+                        appendLine("- Blend fast bouncy electronic/Jersey-club-style percussion (145–165 BPM, sweet spot 152 BPM) with melancholic, atmospheric emo-pluggnb minor chords and shimmering synths.")
+                        appendLine("- Write emotional, raw, late-night relatable hooks and tight melodic phrasing locked to the bouncy kick/808 pocket, with subtle cues like (pitched up), (soft falsetto), or (reverb tail).")
+                        appendLine("- Never copy copyrighted lyrics or invent fake songs for those artists.")
+                    }
                     appendLine("User request / draft:")
                     appendLine(clean)
                     appendLine("Deliver raw, human-sounding songwriting with zero AI clichés and exact syllable flow locked to ${beatEngine.state.value.bpm} BPM. If making a beat blueprint, include key, scale, chords, 16-step drums, sound layering, and mix notes.")

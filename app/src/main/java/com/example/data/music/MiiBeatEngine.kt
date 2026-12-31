@@ -118,7 +118,22 @@ data class BeatPreset(
             ),
         )
 
-        val ALL = listOf(TRAP, BOOM_BAP, LOFI, DRILL, RNB_POP)
+        val CRYY = BeatPreset(
+            id = "cryy",
+            name = "Cryy",
+            bpm = 152,
+            swing = 0.06f,
+            rootFreqHz = 69.30f, // C#2 — melancholic underground minor bounce
+            pattern = mapOf(
+                DrumTrack.KICK to steps("x . . . x . . . x . . x . . x ."),
+                DrumTrack.SNARE to steps(". . . . x . . . . . . . x . . ."),
+                DrumTrack.HIHAT to steps("x . x x x . x x x . x x x x x ."),
+                DrumTrack.OPEN_HAT to steps(". . . . . . x . . . . . . . x ."),
+                DrumTrack.BASS_808 to steps("x . . . x . . . x . . x . . x ."),
+            ),
+        )
+
+        val ALL = listOf(CRYY, TRAP, BOOM_BAP, LOFI, DRILL, RNB_POP)
     }
 }
 

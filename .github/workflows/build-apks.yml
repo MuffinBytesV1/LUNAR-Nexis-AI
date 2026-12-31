@@ -1,4 +1,4 @@
-name: Build Mii AI (APK & Windows EXE)
+name: Build Mii AI (Android APK)
 
 on:
   push:
@@ -145,126 +145,30 @@ jobs:
           if-no-files-found: error
           archive: false
 
-  build-windows:
-    name: Build Mii AI Windows EXE
-    runs-on: windows-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Setup Gradle 8.11.1 (Compose Desktop)
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '8.11.1'
-          cache-provider: 'basic'
-
-      - name: Ensure WiX Toolset v3 is available
-        shell: pwsh
-        run: |
-          if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
-            $wixDir = Get-ChildItem -Path "C:\Program Files (x86)" -Directory -Filter "WiX Toolset v3*" -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($wixDir -and (Test-Path (Join-Path $wixDir.FullName "bin\candle.exe"))) {
-              $binPath = Join-Path $wixDir.FullName "bin"
-              echo "$binPath" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-              Write-Host "Found existing WiX at $binPath"
-            } else {
-              Write-Host "Installing WiX Toolset v3 via Chocolatey..."
-              choco install wixtoolset --version=3.14.1 --yes --no-progress
-              $wixDir = Get-ChildItem -Path "C:\Program Files (x86)" -Directory -Filter "WiX Toolset v3*" -ErrorAction SilentlyContinue | Select-Object -First 1
-              if ($wixDir) {
-                $binPath = Join-Path $wixDir.FullName "bin"
-                echo "$binPath" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-                Write-Host "Added WiX to PATH: $binPath"
-              }
-            }
-          } else {
-            Write-Host "WiX already on PATH."
-          }
-
-      - name: Build Mii AI Windows EXE installer
-        shell: pwsh
-        working-directory: desktop-windows
-        run: |
-          gradle packageExe --no-daemon --no-configuration-cache "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8"
-
-      - name: Stage Mii AI Windows EXE
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path release-windows | Out-Null
-          $exe = Get-ChildItem -Path "desktop-windows/build/compose/binaries/main/exe" -Filter "*.exe" -Recurse | Select-Object -First 1
-          if (-not $exe) {
-            Write-Error "No .exe installer was generated under desktop-windows/build/compose/binaries/main/exe"
-            exit 1
-          }
-          Copy-Item -Path $exe.FullName -Destination "release-windows/MiiAI-Windows-Setup.exe" -Force
-          Get-Item "release-windows/MiiAI-Windows-Setup.exe" | Format-Table Name, Length
-          "### Mii AI Windows EXE`n- Packaged installer: ``MiiAI-Windows-Setup.exe`` ($($exe.Length) bytes)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
-
-      - name: Upload Mii AI Windows EXE artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: MiiAI-Windows-EXE
-          path: release-windows/MiiAI-Windows-Setup.exe
-          if-no-files-found: error
-          archive: false
-
   release:
-    name: Publish Mii AI Release (APK & Windows EXE)
-    needs: [build-apk, build-windows]
-    if: always() && (needs.build-apk.result == 'success' || needs.build-windows.result == 'success')
+    name: Publish Mii AI Android Release
+    needs: [build-apk]
     runs-on: ubuntu-latest
 
     steps:
       - name: Download Mii AI Android APK
-        if: needs.build-apk.result == 'success'
-        continue-on-error: true
         uses: actions/download-artifact@v5
         with:
           name: MiiAI-Finished-APK
           path: release-assets
 
-      - name: Download Mii AI Windows EXE
-        if: needs.build-windows.result == 'success'
-        continue-on-error: true
-        uses: actions/download-artifact@v5
-        with:
-          name: MiiAI-Windows-EXE
-          path: release-assets
-
-      - name: Publish downloadable GitHub Release (both files)
+      - name: Publish downloadable GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p release-assets
-          ls -lh release-assets/
-          shopt -s nullglob
-          ASSETS=(release-assets/*)
-          if [ ${#ASSETS[@]} -eq 0 ]; then
-            echo "::error::No release assets downloaded!"
-            exit 1
-          fi
+          test -f release-assets/MiiAI-Finished.apk || { echo "::error::MiiAI-Finished.apk not found in release-assets/"; exit 1; }
+          ls -lh release-assets/MiiAI-Finished.apk
           TAG="v1.0.${{ github.run_number }}"
-          NOTES=$(cat <<EOF
-          Download **both** Mii AI builds from this release:
-          - **Android**: \`MiiAI-Finished.apk\` (Firebase project \`gen-lang-client-0588862675\`, runs alongside LUNAR)
-          - **Windows**: \`MiiAI-Windows-Setup.exe\` (Companion PC app, runs alongside LUNAR)
-
-          Build status: Android = ${{ needs.build-apk.result }}, Windows = ${{ needs.build-windows.result }}
-          EOF
-          )
-          gh release create "$TAG" "${ASSETS[@]}" \
-            --title "Mii AI $TAG (Android APK & Windows EXE)" \
-            --notes "$NOTES"
+          gh release create "$TAG" \
+            release-assets/MiiAI-Finished.apk \
+            --title "Mii AI $TAG (Android APK)" \
+            --notes "Download **MiiAI-Finished.apk** directly for Android. Shares Firebase project \`gen-lang-client-0588862675\` cleanly alongside LUNAR."
           {
             echo "### Published Release: $TAG"
-            echo "- Android APK job: \`${{ needs.build-apk.result }}\`"
-            echo "- Windows EXE job: \`${{ needs.build-windows.result }}\`"
-            echo "- Attached files: ${ASSETS[*]}"
+            echo "- Attached file: \`MiiAI-Finished.apk\`"
           } >> "$GITHUB_STEP_SUMMARY"

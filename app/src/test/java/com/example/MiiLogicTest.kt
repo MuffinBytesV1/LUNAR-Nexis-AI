@@ -64,4 +64,31 @@ class MiiLogicTest {
         assertTrue(engine.state.value.formatPatternForPrompt().contains("140 BPM"))
         engine.release()
     }
+
+    @Test
+    fun cryyGenreAndCreatorsWork() {
+        val prompt = MiiKnowledgeBase.buildSystemPrompt(
+            isVoiceMode = false,
+            isScreenSharing = false,
+            userDisplayName = "Muffin",
+            userEmail = "uwainporter341@gmail.com",
+        )
+        assertTrue(prompt.contains("CRYY GENRE"))
+        assertTrue(prompt.contains("iketchumall_"))
+        assertTrue(prompt.contains("wittyyy"))
+        assertTrue(prompt.contains("kaisani"))
+
+        assertTrue(MiiKnowledgeBase.isIketchumallTopic("make a cryy beat"))
+        assertTrue(MiiKnowledgeBase.isIketchumallTopic("wittyyy type lyrics"))
+        assertTrue(MiiKnowledgeBase.isIketchumallTopic("kaisani style song"))
+
+        val web = WebAccessService()
+        assertTrue(web.shouldAutoWebSearch("what is cryy music"))
+        assertTrue(web.shouldAutoWebSearch("tell me about kaisani"))
+
+        val cryy = com.example.data.music.BeatPreset.CRYY
+        assertTrue(com.example.data.music.BeatPreset.ALL.contains(cryy))
+        assertTrue(cryy.bpm == 152)
+        assertTrue(cryy.pattern.values.all { it.size == com.example.data.music.BEAT_STEPS })
+    }
 }

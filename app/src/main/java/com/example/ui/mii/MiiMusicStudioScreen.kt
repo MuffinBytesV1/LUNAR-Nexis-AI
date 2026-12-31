@@ -85,7 +85,7 @@ fun MiiMusicStudioScreen(
     val context = LocalContext.current
     BackHandler(onBack = onBack)
 
-    val genres = listOf("Trap", "Boom Bap", "R&B", "Lo-Fi", "Drill", "Pop", "Afrobeats", "Indie")
+    val genres = listOf("Cryy", "Trap", "Boom Bap", "R&B", "Lo-Fi", "Drill", "Pop", "Afrobeats", "Indie")
     val modes = listOf("Full Song", "Catchy Hook", "Fix My Lyrics", "Beat Blueprint")
     var selectedGenre by remember { mutableStateOf(genres.first()) }
     var selectedMode by remember { mutableStateOf(modes.first()) }
@@ -352,7 +352,12 @@ fun MiiMusicStudioScreen(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable { selectedGenre = genre },
+                                    .clickable {
+                                        selectedGenre = genre
+                                        if (genre == "Cryy") {
+                                            onSelectPreset(BeatPreset.CRYY)
+                                        }
+                                    },
                             ) {
                                 Text(
                                     text = genre,
@@ -362,6 +367,15 @@ fun MiiMusicStudioScreen(
                                 )
                             }
                         }
+                    }
+
+                    if (selectedGenre == "Cryy") {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Cryy sound · Inspired by iketchumall_, wittyyy & kaisani · 152 BPM bouncy emo-electronic pocket",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MiiPalette.LinkBlue,
+                        )
                     }
 
                     Spacer(Modifier.height(10.dp))

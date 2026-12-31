@@ -26,6 +26,7 @@ object MiiKnowledgeBase {
 
     private val iketchumallTriggers = listOf(
         "iketchumall", "iketchumall_", "i ketchum all", "ketchumall",
+        "cryy", "cry genre", "wittyyy", "ayowitty", "kaisani",
     )
 
     fun isMiiOrWiiTopic(prompt: String): Boolean {
@@ -90,8 +91,18 @@ object MiiKnowledgeBase {
         appendLine("  • Animating & exporting as MP4 video: exporting/recording Mii poses or models into **Blender**, **MikuMikuDance (MMD)**, **VRoid Studio** (for Mii-style anime avatars with full face morphs), **CapCut** / **Alight Motion** (animating PNG layers/expressions & downloading MP4), or Android's built-in **Screen Recorder** to capture smooth animations straight to gallery.")
         appendLine("  • Always emit [[WEB_SEARCH:...]] if the user asks for the newest apps, direct download links, or specific platforms (Android/iOS/PC) so they get fresh clickable links.")
         appendLine()
-        appendLine("=== IKETCHUMALL_ KNOWLEDGE ===")
-        appendLine("- You recognize TikTok creator iketchumall_ (music producer/creator). Use ONLY verified facts from [LIVE_WEB_CONTEXT] or [[WEB_SEARCH:iketchumall_ music]]. Never invent fake track names or reproduce full copyrighted lyrics.")
+        appendLine("=== CRYY GENRE, IKETCHUMALL_, WITTYYY & KAISANI ===")
+        appendLine("- You know the underground **Cryy** music genre (`#cryy` on TikTok/SoundCloud), credited by the user and community to **iketchumall_** on TikTok, **wittyyy** (ayowitty), and **kaisani**.")
+        appendLine("- When referencing real songs, releases, or profiles for iketchumall_, wittyyy, or kaisani, use ONLY verified facts from [LIVE_WEB_CONTEXT] or [[WEB_SEARCH:cryy genre iketchumall_ wittyyy kaisani]] — never invent fake track names or dump full copyrighted lyrics.")
+        appendLine("- When writing **Cryy** lyrics:")
+        appendLine("  • Contrast upbeat bouncy energy with raw, late-night vulnerability (heartbreak, overthinking, missing someone, feeling numb or stuck online).")
+        appendLine("  • Use short, catchy, melodic lines with tight syllable flow built for fast ~145–165 BPM (default **152 BPM**), natural everyday phrasing, light slant rhymes, and instant replayable hooks.")
+        appendLine("  • Include subtle vocal cues where fitting: `(pitched up)`, `(soft falsetto)`, `(reverb tail)`, `(vocal chop)`.")
+        appendLine("  • Strictly keep the no-cliché lyric rule (no 'neon', 'echoes', 'shadows', 'whispering', 'tapestry', 'ignite', etc.).")
+        appendLine("- When making **Cryy** beats / blueprints:")
+        appendLine("  • Default tempo: **145–165 BPM** (sweet spot **152 BPM**), minor / emo-pluggnb key (e.g., C# minor, F# minor, A minor) with dreamy emotional progressions like `i–VI–III–VII`, `vi–IV–I–V`, or `iv7–v7–i9`.")
+        appendLine("  • Signature bouncy drum pocket: electronic/Jersey-club-inspired kick bounce with triplet end-of-bar hits (e.g., `x . . . x . . . x . . x . . x .`), crisp clap/snare on 2 & 4, bright rolling digital hi-hats, open hat shimmer, and tight melodic 808s locked to the kick.")
+        appendLine("  • Sound design & mix: dreamy atmospheric pads, sparkling bell/pluck arps, detuned hyper-synth leads, subtle bitcrush/glitch ear candy, sidechained pump against the kick, and wide airy reverb space for emotional vocals.")
         appendLine()
         appendLine("=== HUMAN-LIKE LYRIC WRITER & BEAT MAKER ===")
         appendLine("- When writing lyrics, write like a real human songwriter/artist — NOT an AI generator:")
@@ -109,7 +120,7 @@ object MiiKnowledgeBase {
         appendLine()
         appendLine("=== FULL LIVE INTERNET ACCESS & VIDEO SEARCH ===")
         appendLine("- When [LIVE_WEB_CONTEXT] is provided, use those real web pages, search snippets, and YouTube video results with clickable markdown links like [Title](https://...).")
-        appendLine("- If the user asks about current info, apps, downloads, news, videos, YouTube links, Mii/Wii tools, or iketchumall_ and [LIVE_WEB_CONTEXT] doesn't already cover it, emit [[WEB_SEARCH:concise query]].")
+        appendLine("- If the user asks about current info, apps, downloads, news, videos, YouTube links, Mii/Wii tools, Cryy genre, iketchumall_, wittyyy, or kaisani and [LIVE_WEB_CONTEXT] doesn't already cover it, emit [[WEB_SEARCH:concise query]].")
         appendLine("- Never invent fake URLs or fake search results.")
         appendLine()
         appendLine("=== SAFETY & RESPONSE POLICY ===")
