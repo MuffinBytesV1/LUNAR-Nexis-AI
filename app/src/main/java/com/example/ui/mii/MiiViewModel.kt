@@ -40,8 +40,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -65,6 +67,8 @@ data class MiiSettingsState(
     val engine: MakiEngineOption = MakiEngineOption.MAKI_V2,
     val autoSpeak: Boolean = true,
     val autoMic: Boolean = true,
+    val autoScreenComment: Boolean = true,
+    val screenCommentIntervalSeconds: Int = 8,
     val speechRate: Float = 1.0f,
     val speechPitch: Float = 0.96f,
     val smoothTyping: Boolean = true,
@@ -131,7 +135,13 @@ class MiiViewModel(
     private var activeCodeJob: Job? = null
     private var activeMusicJob: Job? = null
     private var autoListenJob: Job? = null
+    private var autoScreenCommentJob: Job? = null
     private var userStoppedVoice: Boolean = false
+    private var userPausedAutoComment: Boolean = false
+    private var lastScreenSignature: IntArray? = null
+    private var lastAutoCommentFinishMs: Long = 0L
+    private var lastAutoCommentText: String = ""
+    private var hasSentFirstAutoComment: Boolean = false
     private var userDisplayName: String = ""
     private var userEmail: String = ""
     private var ownerCommandHandler: (suspend (String) -> String)? = null
@@ -139,6 +149,7 @@ class MiiViewModel(
     init {
         val savedGuest = prefs.getInt("guest_messages_sent", 0).coerceAtLeast(0)
         _uiState.update { it.copy(guestMessagesSent = savedGuest) }
+        observeLiveScreenForAutoCommentary()
     }
 
     fun setOwnerCommandHandler(handler: (suspend (String) -> String)?) {
@@ -375,8 +386,181 @@ class MiiViewModel(
         }
     }
 
+    fun updateAutoScreenComment(enabled: Boolean) {
+        _uiState.update { it.copy(settings = it.settings.copy(autoScreenComment = enabled)) }
+        persistSettings(_uiState.value.settings)
+        if (enabled) {
+            userPausedAutoComment = false
+            if (ScreenShareHolder.state.value.isSharing) {
+                startAutoScreenCommentaryLoop()
+            }
+        } else {
+            stopAutoScreenCommentaryLoop()
+        }
+    }
+
+    fun updateScreenCommentInterval(seconds: Int) {
+        val clamped = seconds.coerceIn(5, 20)
+        _uiState.update { it.copy(settings = it.settings.copy(screenCommentIntervalSeconds = clamped)) }
+        persistSettings(_uiState.value.settings)
+    }
+
+    private fun observeLiveScreenForAutoCommentary() {
+        viewModelScope.launch {
+            ScreenShareHolder.state
+                .map { it.isSharing }
+                .distinctUntilChanged()
+                .collect { sharing ->
+                    if (sharing) {
+                        userPausedAutoComment = false
+                        lastScreenSignature = null
+                        hasSentFirstAutoComment = false
+                        lastAutoCommentFinishMs = 0L
+                        lastAutoCommentText = ""
+                        if (_uiState.value.settings.autoScreenComment) {
+                            startAutoScreenCommentaryLoop()
+                        }
+                    } else {
+                        stopAutoScreenCommentaryLoop()
+                        lastScreenSignature = null
+                        hasSentFirstAutoComment = false
+                    }
+                }
+        }
+    }
+
+    private fun startAutoScreenCommentaryLoop() {
+        autoScreenCommentJob?.cancel()
+        autoScreenCommentJob = viewModelScope.launch {
+            // Brief settle delay so the first live frame is ready.
+            delay(1_100L)
+            while (ScreenShareHolder.state.value.isSharing && _uiState.value.settings.autoScreenComment) {
+                if (userPausedAutoComment) {
+                    delay(800L)
+                    continue
+                }
+                val ui = _uiState.value
+                val voice = voiceController.state.value
+                val userActivelySpeaking = voice.phase == VoicePhase.LISTENING &&
+                    voice.partialTranscript.isNotBlank()
+                val busy = ui.isGenerating ||
+                    voice.phase == VoicePhase.THINKING ||
+                    voice.phase == VoicePhase.SPEAKING ||
+                    userActivelySpeaking
+                if (busy) {
+                    delay(650L)
+                    continue
+                }
+
+                // Respect guest limit without looping behind the sign-in wall.
+                if (!ui.isSignedIn && ui.guestMessagesSent >= GUEST_FREE_MESSAGE_LIMIT) {
+                    _uiState.update { it.copy(showSignInGate = true) }
+                    break
+                }
+
+                val frame = ScreenShareHolder.state.value.latestFrame
+                if (frame == null || frame.isRecycled) {
+                    delay(650L)
+                    continue
+                }
+
+                val currentSig = runCatching { computeFrameSignature(frame) }.getOrNull()
+                val screenChanged = currentSig == null ||
+                    com.example.data.screen.ScreenCommentTracker.hasMeaningfulChange(
+                        previous = lastScreenSignature,
+                        current = currentSig,
+                    )
+                val now = System.currentTimeMillis()
+                val minIntervalMs = ui.settings.screenCommentIntervalSeconds.coerceIn(5, 20) * 1000L
+                val minChangeIntervalMs = minOf(3_800L, minIntervalMs)
+                val elapsed = if (lastAutoCommentFinishMs == 0L) Long.MAX_VALUE else now - lastAutoCommentFinishMs
+
+                val shouldSpeakNow = com.example.data.screen.ScreenCommentTracker.shouldAutoComment(
+                    isFirstComment = !hasSentFirstAutoComment,
+                    elapsedSinceLastFinishMs = elapsed,
+                    minIntervalMs = minIntervalMs,
+                    minChangeIntervalMs = minChangeIntervalMs,
+                    screenChanged = screenChanged,
+                )
+                if (!shouldSpeakNow) {
+                    delay(800L)
+                    continue
+                }
+
+                lastScreenSignature = currentSig
+                hasSentFirstAutoComment = true
+
+                // Pause idle mic before speaking so Mii AI won't record its own voice.
+                if (voice.phase == VoicePhase.LISTENING && voice.partialTranscript.isBlank()) {
+                    autoListenJob?.cancel()
+                    autoListenJob = null
+                    voiceController.stopAll()
+                }
+
+                runAutoScreenComment(frame)
+
+                // Wait for generation + TTS playback to complete before starting the next cooldown.
+                delay(500L)
+                while (_uiState.value.isGenerating ||
+                    voiceController.state.value.phase == VoicePhase.SPEAKING ||
+                    voiceController.state.value.phase == VoicePhase.THINKING
+                ) {
+                    if (!ScreenShareHolder.state.value.isSharing || !_uiState.value.settings.autoScreenComment) break
+                    delay(450L)
+                }
+                lastAutoCommentFinishMs = System.currentTimeMillis()
+                delay(1_200L)
+            }
+        }
+    }
+
+    private fun stopAutoScreenCommentaryLoop() {
+        autoScreenCommentJob?.cancel()
+        autoScreenCommentJob = null
+    }
+
+    private fun computeFrameSignature(frame: Bitmap): IntArray? {
+        if (frame.isRecycled) return null
+        val tiny = Bitmap.createScaledBitmap(frame, 8, 8, false)
+        return try {
+            val pixels = IntArray(64)
+            tiny.getPixels(pixels, 0, 8, 0, 0, 8, 8)
+            com.example.data.screen.ScreenCommentTracker.computeLuminanceGrid(pixels)
+        } finally {
+            if (tiny !== frame) {
+                tiny.recycle()
+            }
+        }
+    }
+
+    private fun runAutoScreenComment(frame: Bitmap) {
+        if (!checkGuestGateOrConsume()) return
+        val guidePrompt = buildString {
+            append("You are freely watching and guiding the user's live shared Android screen — they didn't have to ask anything. ")
+            append("Comment naturally in 1–2 short, clear spoken sentences about what's visibly on their screen right now. ")
+            append("If they're in a music app (like BandLab or FL Studio Mobile), game, settings, or browser, point out the exact helpful next step or react to what changed. ")
+            append("Be friendly, direct, and easy to follow out loud.")
+            if (lastAutoCommentText.isNotBlank()) {
+                val snippet = lastAutoCommentText.replace("\n", " ").take(120)
+                append(" Don't repeat your previous remark: \"$snippet\".")
+            }
+        }
+        voiceController.setThinking("Watching your screen...")
+        runStreamingChat(
+            prompt = guidePrompt,
+            attachment = null,
+            engine = _uiState.value.settings.engine,
+            forceWebSearch = false,
+            isVoiceMode = true,
+            screenFrame = frame,
+            insertUserBubble = false,
+            isAutoScreenComment = true,
+        )
+    }
+
     fun stopVoiceAll() {
         userStoppedVoice = true
+        userPausedAutoComment = true
         autoListenJob?.cancel()
         autoListenJob = null
         stopGeneration()
@@ -585,12 +769,14 @@ class MiiViewModel(
 
     fun commentOnLiveScreen() {
         val frame = ScreenShareHolder.state.value.latestFrame
-        if (!ScreenShareHolder.state.value.isSharing || frame == null) {
+        if (!ScreenShareHolder.state.value.isSharing || frame == null || frame.isRecycled) {
             _uiState.update { it.copy(statusNotice = "Start live screen sharing first so I can see your screen.") }
             return
         }
+        userPausedAutoComment = false
+        userStoppedVoice = false
         sendVoicePrompt(
-            spokenText = "Look at what's currently on my screen and react naturally — point out anything interesting, funny, or useful.",
+            spokenText = "Look at what's currently on my screen and react naturally — point out anything interesting, funny, or useful to guide me.",
             includeLiveScreen = true,
         )
     }
@@ -675,6 +861,7 @@ class MiiViewModel(
         isVoiceMode: Boolean,
         screenFrame: Bitmap?,
         insertUserBubble: Boolean = true,
+        isAutoScreenComment: Boolean = false,
     ) {
         activeGenerationJob = viewModelScope.launch {
             val titleHint = prompt.ifBlank { attachment?.kind?.label ?: "New chat" }
@@ -794,19 +981,23 @@ class MiiViewModel(
                 }
                 cloudSync.syncMessage(convoId, modelMsgId, "assistant", cleanFinalText, finalLabel, isVoiceMode)
 
-                if (isVoiceMode && _uiState.value.settings.autoSpeak) {
+                if (isAutoScreenComment) {
+                    lastAutoCommentText = cleanFinalText
+                    lastAutoCommentFinishMs = System.currentTimeMillis()
+                }
+                if (isVoiceMode) {
                     val s = _uiState.value.settings
                     voiceController.speak(
                         text = cleanFinalText,
                         rate = s.speechRate,
                         pitch = s.speechPitch,
                         onDone = {
-                            maybeAutoRestartListening(delayMs = 420L)
+                            if (isAutoScreenComment) {
+                                lastAutoCommentFinishMs = System.currentTimeMillis()
+                            }
+                            maybeAutoRestartListening(delayMs = 450L)
                         },
                     )
-                } else if (isVoiceMode) {
-                    voiceController.setIdleWithResponse(cleanFinalText)
-                    maybeAutoRestartListening(delayMs = 350L)
                 }
             } catch (e: CancellationException) {
                 streamFinished.set(true)
@@ -1004,6 +1195,8 @@ class MiiViewModel(
         engine = MakiEngineOption.fromId(prefs.getString("engine_id", MakiEngineOption.MAKI_V2.id) ?: MakiEngineOption.MAKI_V2.id),
         autoSpeak = prefs.getBoolean("auto_speak", true),
         autoMic = prefs.getBoolean("auto_mic", true),
+        autoScreenComment = prefs.getBoolean("auto_screen_comment", true),
+        screenCommentIntervalSeconds = prefs.getInt("screen_comment_interval_sec", 8).coerceIn(5, 20),
         speechRate = prefs.getFloat("speech_rate", 1.0f),
         speechPitch = prefs.getFloat("speech_pitch", 0.96f),
         smoothTyping = prefs.getBoolean("smooth_typing", true),
@@ -1014,6 +1207,8 @@ class MiiViewModel(
             .putString("engine_id", s.engine.id)
             .putBoolean("auto_speak", s.autoSpeak)
             .putBoolean("auto_mic", s.autoMic)
+            .putBoolean("auto_screen_comment", s.autoScreenComment)
+            .putInt("screen_comment_interval_sec", s.screenCommentIntervalSeconds)
             .putFloat("speech_rate", s.speechRate)
             .putFloat("speech_pitch", s.speechPitch)
             .putBoolean("smooth_typing", s.smoothTyping)
@@ -1025,6 +1220,7 @@ class MiiViewModel(
 
     override fun onCleared() {
         autoListenJob?.cancel()
+        stopAutoScreenCommentaryLoop()
         stopGeneration()
         activeCodeJob?.cancel()
         activeMusicJob?.cancel()

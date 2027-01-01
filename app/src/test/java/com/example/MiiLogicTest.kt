@@ -155,4 +155,57 @@ class MiiLogicTest {
         assertTrue(packed[0].toInt() == 1 && packed[7].toInt() == 8)
         assertTrue(packed[8].toInt() == 9 && packed[15].toInt() == 16)
     }
+
+    @Test
+    fun screenCommentTrackerReactsToChangesWithoutSpamming() {
+        val black = IntArray(64) { 0xFF000000.toInt() }
+        val white = IntArray(64) { 0xFFFFFFFF.toInt() }
+        val sigA = com.example.data.screen.ScreenCommentTracker.computeLuminanceGrid(black)
+        val sigB = com.example.data.screen.ScreenCommentTracker.computeLuminanceGrid(black)
+        val sigC = com.example.data.screen.ScreenCommentTracker.computeLuminanceGrid(white)
+
+        assertTrue(com.example.data.screen.ScreenCommentTracker.hasMeaningfulChange(null, sigA))
+        assertFalse(com.example.data.screen.ScreenCommentTracker.hasMeaningfulChange(sigA, sigB))
+        assertTrue(com.example.data.screen.ScreenCommentTracker.hasMeaningfulChange(sigA, sigC))
+
+        // First frame comments immediately
+        assertTrue(
+            com.example.data.screen.ScreenCommentTracker.shouldAutoComment(
+                isFirstComment = true,
+                elapsedSinceLastFinishMs = 0L,
+                minIntervalMs = 8_000L,
+                minChangeIntervalMs = 3_800L,
+                screenChanged = false,
+            )
+        )
+        // Changed screen comments quickly once minChangeIntervalMs passed
+        assertTrue(
+            com.example.data.screen.ScreenCommentTracker.shouldAutoComment(
+                isFirstComment = false,
+                elapsedSinceLastFinishMs = 4_000L,
+                minIntervalMs = 8_000L,
+                minChangeIntervalMs = 3_800L,
+                screenChanged = true,
+            )
+        )
+        // Unchanged screen does not spam at 4s, waits for 2x interval
+        assertFalse(
+            com.example.data.screen.ScreenCommentTracker.shouldAutoComment(
+                isFirstComment = false,
+                elapsedSinceLastFinishMs = 4_000L,
+                minIntervalMs = 8_000L,
+                minChangeIntervalMs = 3_800L,
+                screenChanged = false,
+            )
+        )
+        assertTrue(
+            com.example.data.screen.ScreenCommentTracker.shouldAutoComment(
+                isFirstComment = false,
+                elapsedSinceLastFinishMs = 16_500L,
+                minIntervalMs = 8_000L,
+                minChangeIntervalMs = 3_800L,
+                screenChanged = false,
+            )
+        )
+    }
 }

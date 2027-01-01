@@ -82,6 +82,10 @@ fun MiiVoiceScreen(
     screenShareState: ScreenShareState,
     autoMicEnabled: Boolean = true,
     onToggleAutoMic: (Boolean) -> Unit = {},
+    autoScreenCommentEnabled: Boolean = true,
+    screenCommentIntervalSeconds: Int = 8,
+    onToggleAutoScreenComment: (Boolean) -> Unit = {},
+    onSelectScreenCommentInterval: (Int) -> Unit = {},
     onBack: () -> Unit,
     onStartListening: () -> Unit,
     onPauseMicForSystemDialog: () -> Unit = {},
@@ -249,9 +253,9 @@ fun MiiVoiceScreen(
                 text = when (voiceState.phase) {
                     VoicePhase.LISTENING -> "Listening..."
                     VoicePhase.THINKING -> "MAKI V2 is thinking..."
-                    VoicePhase.SPEAKING -> "Speaking (emojis muted in audio)"
+                    VoicePhase.SPEAKING -> "Speaking & showing text reply"
                     VoicePhase.ERROR -> "Voice error"
-                    VoicePhase.IDLE -> if (autoMicEnabled) "Auto-Mic ready — tap mic to speak" else "Tap the mic to talk with Mii AI"
+                    VoicePhase.IDLE -> if (autoMicEnabled) "Auto-Mic ready — text + voice reply ON" else "Tap the mic — text + voice reply ON"
                 },
                 style = MaterialTheme.typography.titleMedium,
                 color = MiiPalette.TextPrimary,
@@ -366,10 +370,62 @@ fun MiiVoiceScreen(
 
                     Spacer(Modifier.height(12.dp))
                     if (screenShareState.isSharing) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Surface(
+                                color = if (autoScreenCommentEnabled) MiiPalette.LiveGreen.copy(alpha = 0.16f) else MiiPalette.SurfaceElevated,
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, if (autoScreenCommentEnabled) MiiPalette.LiveGreen else MiiPalette.Border),
+                                onClick = { onToggleAutoScreenComment(!autoScreenCommentEnabled) },
+                                modifier = Modifier.testTag("auto_screen_comment_toggle"),
+                            ) {
+                                Text(
+                                    text = if (autoScreenCommentEnabled) "Auto-Guide: ON" else "Auto-Guide: OFF",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (autoScreenCommentEnabled) MiiPalette.LiveGreen else MiiPalette.TextSecondary,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                )
+                            }
+                            listOf(5, 8, 15).forEach { sec ->
+                                val selected = screenCommentIntervalSeconds == sec
+                                Surface(
+                                    color = if (selected && autoScreenCommentEnabled) MiiPalette.LinkBlue.copy(alpha = 0.2f) else MiiPalette.SurfaceElevated,
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected && autoScreenCommentEnabled) MiiPalette.LinkBlue else MiiPalette.Border,
+                                    ),
+                                    onClick = { onSelectScreenCommentInterval(sec) },
+                                    modifier = Modifier.testTag("screen_interval_${sec}s"),
+                                ) {
+                                    Text(
+                                        text = "${sec}s",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected && autoScreenCommentEnabled) MiiPalette.LinkBlue else MiiPalette.TextSecondary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = if (autoScreenCommentEnabled) {
+                                "Mii AI automatically comments & guides your screen without you needing to speak (even when you switch apps)."
+                            } else {
+                                "Auto-Guide paused. Tap 'Comment now' or speak anytime."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MiiPalette.TextSecondary,
+                        )
+                        Spacer(Modifier.height(10.dp))
                         androidx.compose.material3.OutlinedTextField(
                             value = screenQuestion,
                             onValueChange = { screenQuestion = it },
-                            label = { Text("Ask about your screen (or use mic)") },
+                            label = { Text("Ask about your screen (or let it guide)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("screen_question_input"),
                         )
@@ -388,7 +444,7 @@ fun MiiVoiceScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = MiiPalette.SurfaceElevated),
                                 modifier = Modifier.weight(1f).testTag("comment_screen_button"),
                             ) {
-                                Text(if (screenQuestion.isBlank()) "Comment on screen" else "Ask Mii AI", color = MiiPalette.TextPrimary)
+                                Text(if (screenQuestion.isBlank()) "Comment now" else "Ask Mii AI", color = MiiPalette.TextPrimary)
                             }
                             Button(
                                 onClick = { ScreenCaptureService.stop(context) },

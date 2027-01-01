@@ -127,6 +127,54 @@ object ScreenFrameMath {
 }
 
 /**
+ * Pure frame-signature and pacing helper so automatic live screen commentary
+ * reacts immediately on the first frame and on meaningful screen changes
+ * without spamming repeated remarks on a frozen screen.
+ */
+object ScreenCommentTracker {
+    fun computeLuminanceGrid(argbPixels: IntArray): IntArray {
+        val out = IntArray(argbPixels.size)
+        for (i in argbPixels.indices) {
+            val c = argbPixels[i]
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val b = c and 0xFF
+            out[i] = (r * 3 + g * 6 + b) / 10
+        }
+        return out
+    }
+
+    fun hasMeaningfulChange(
+        previous: IntArray?,
+        current: IntArray,
+        avgThreshold: Int = 14,
+    ): Boolean {
+        if (previous == null || previous.size != current.size || current.isEmpty()) return true
+        var totalDiff = 0L
+        var strongCells = 0
+        for (i in current.indices) {
+            val d = kotlin.math.abs(current[i] - previous[i])
+            totalDiff += d
+            if (d >= 26) strongCells++
+        }
+        val avgDiff = totalDiff / current.size
+        return avgDiff >= avgThreshold || strongCells >= (current.size / 6).coerceAtLeast(4)
+    }
+
+    fun shouldAutoComment(
+        isFirstComment: Boolean,
+        elapsedSinceLastFinishMs: Long,
+        minIntervalMs: Long,
+        minChangeIntervalMs: Long,
+        screenChanged: Boolean,
+    ): Boolean {
+        if (isFirstComment) return true
+        if (screenChanged && elapsedSinceLastFinishMs >= minChangeIntervalMs) return true
+        return !screenChanged && elapsedSinceLastFinishMs >= (minIntervalMs * 2L)
+    }
+}
+
+/**
  * Shared state holder for live MediaProjection frames so Voice Mode can preview and send
  * the latest screen snapshot directly to Gemini Vision.
  */

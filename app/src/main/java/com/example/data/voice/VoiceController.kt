@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -46,7 +47,9 @@ class VoiceController(private val context: Context) {
     private var speechRecognizer: SpeechRecognizer? = null
     private var textToSpeech: TextToSpeech? = null
     private var ttsInitialized = false
+    private var ttsInitializing = false
     private var onSpeakDoneCallback: (() -> Unit)? = null
+    private var pendingSpeakRequest: (() -> Unit)? = null
     private var activePartialRescueRunnable: Runnable? = null
     private var activeDeliverPartial: (() -> Unit)? = null
 
@@ -62,59 +65,99 @@ class VoiceController(private val context: Context) {
     }
 
     private fun initTts() {
+        if (ttsInitializing) return
+        ttsInitializing = true
         try {
             textToSpeech = TextToSpeech(context.applicationContext) { status ->
-                val ready = status == TextToSpeech.SUCCESS
-                ttsInitialized = ready
-                if (ready) {
-                    val tts = textToSpeech
-                    if (tts != null) {
-                        selectWarmNaturalVoice(tts)
-                    }
-                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {
-                            mainHandler.post {
-                                if (_state.value.phase != VoicePhase.LISTENING) {
+                mainHandler.post {
+                    ttsInitializing = false
+                    val ready = status == TextToSpeech.SUCCESS
+                    ttsInitialized = ready
+                    if (ready) {
+                        val tts = textToSpeech
+                        if (tts != null) {
+                            try {
+                                tts.setAudioAttributes(
+                                    AudioAttributes.Builder()
+                                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                        .build()
+                                )
+                            } catch (_: Exception) {
+                            }
+                            selectWarmNaturalVoice(tts)
+                        }
+                        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {
+                                mainHandler.post {
                                     _state.value = _state.value.copy(
                                         phase = VoicePhase.SPEAKING,
                                         errorMessage = null,
                                     )
                                 }
                             }
-                        }
 
-                        override fun onDone(utteranceId: String?) {
-                            mainHandler.post {
-                                if (_state.value.phase == VoicePhase.SPEAKING) {
-                                    _state.value = _state.value.copy(
-                                        phase = VoicePhase.IDLE,
-                                        amplitude = 0f,
-                                    )
-                                }
-                                val cb = onSpeakDoneCallback
-                                onSpeakDoneCallback = null
-                                cb?.invoke()
-                            }
-                        }
-
-                        @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) {
-                            mainHandler.post {
-                                onSpeakDoneCallback = null
-                                if (_state.value.phase == VoicePhase.SPEAKING) {
-                                    _state.value = _state.value.copy(
-                                        phase = VoicePhase.IDLE,
-                                        amplitude = 0f,
-                                    )
+                            override fun onDone(utteranceId: String?) {
+                                mainHandler.post {
+                                    if (_state.value.phase == VoicePhase.SPEAKING) {
+                                        _state.value = _state.value.copy(
+                                            phase = VoicePhase.IDLE,
+                                            amplitude = 0f,
+                                        )
+                                    }
+                                    val cb = onSpeakDoneCallback
+                                    onSpeakDoneCallback = null
+                                    cb?.invoke()
                                 }
                             }
+
+                            @Deprecated("Deprecated in Java")
+                            override fun onError(utteranceId: String?) {
+                                handleTtsUtteranceError()
+                            }
+
+                            override fun onError(utteranceId: String?, errorCode: Int) {
+                                handleTtsUtteranceError()
+                            }
+                        })
+                    }
+                    _state.value = _state.value.copy(ttsReady = ready)
+                    val pending = pendingSpeakRequest
+                    pendingSpeakRequest = null
+                    if (pending != null) {
+                        if (ready) {
+                            pending.invoke()
+                        } else {
+                            val cb = onSpeakDoneCallback
+                            onSpeakDoneCallback = null
+                            _state.value = _state.value.copy(
+                                phase = VoicePhase.IDLE,
+                                amplitude = 0f,
+                                errorMessage = "Voice output isn't ready on this phone. Check Text-to-Speech settings.",
+                            )
+                            cb?.invoke()
                         }
-                    })
+                    }
                 }
-                _state.value = _state.value.copy(ttsReady = ready)
             }
         } catch (e: Exception) {
+            ttsInitializing = false
+            pendingSpeakRequest = null
             Log.w(TAG, "TextToSpeech initialization unavailable", e)
+        }
+    }
+
+    private fun handleTtsUtteranceError() {
+        mainHandler.post {
+            if (_state.value.phase == VoicePhase.SPEAKING) {
+                _state.value = _state.value.copy(
+                    phase = VoicePhase.IDLE,
+                    amplitude = 0f,
+                )
+            }
+            val cb = onSpeakDoneCallback
+            onSpeakDoneCallback = null
+            cb?.invoke()
         }
     }
 
@@ -397,10 +440,12 @@ class VoiceController(private val context: Context) {
                 tts.language = targetLang
                 return
             }
-            // Score available voices to pick the warmest, highest-quality neural/enhanced voice on device
+            // Score available voices to pick the warmest, highest-quality installed voice on device.
+            // Prefer offline/installed voices so Samsung/Android never fails silently waiting on network TTS.
             val best = voices
                 .filter { v ->
                     v.locale.language.equals(targetLang.language, ignoreCase = true) &&
+                        !v.isNetworkConnectionRequired &&
                         !v.features.orEmpty().contains("notInstalled")
                 }
                 .maxByOrNull { v ->
@@ -412,15 +457,17 @@ class VoiceController(private val context: Context) {
                     else if (v.quality >= android.speech.tts.Voice.QUALITY_HIGH) score += 50
                     if ("neural" in name || "wavenet" in name || "studio" in name || "natural" in name || "journey" in name || "chirp" in name) score += 60
                     if ("enhanced" in name || "premium" in name || "hd" in name) score += 35
-                    if ("network" in name) score += 24
-                    // Favor warm, human-like conversational voices similar to ChatGPT Voice
                     if ("tpf" in name || "sfg" in name || "iob" in name || "iom" in name || "tpd" in name || "iol" in name || "warm" in name || "calm" in name || "female" in name) score += 18
                     if ("espeak" in name || "compact" in name) score -= 80
                     score
                 }
             if (best != null) {
-                tts.voice = best
-                Log.d(TAG, "Selected natural voice: ${best.name} (quality=${best.quality})")
+                val res = tts.setVoice(best)
+                if (res == TextToSpeech.ERROR) {
+                    tts.language = targetLang
+                } else {
+                    Log.d(TAG, "Selected installed voice: ${best.name} (quality=${best.quality})")
+                }
             } else {
                 tts.language = targetLang
             }
@@ -440,6 +487,8 @@ class VoiceController(private val context: Context) {
         onDone: (() -> Unit)? = null,
     ) {
         mainHandler.post {
+            // Stop active speech recognition so the mic doesn't hear Mii AI's own voice.
+            destroyRecognizer()
             onSpeakDoneCallback = onDone
             val clean = stripMarkdownForSpeech(text)
             if (clean.isBlank()) {
@@ -453,28 +502,51 @@ class VoiceController(private val context: Context) {
                 errorMessage = null,
             )
             if (!ttsInitialized || textToSpeech == null) {
-                _state.value = _state.value.copy(phase = VoicePhase.IDLE, amplitude = 0f)
-                onSpeakDoneCallback = null
-                onDone?.invoke()
+                pendingSpeakRequest = {
+                    speak(text = text, rate = rate, pitch = pitch, onDone = onDone)
+                }
+                initTts()
                 return@post
             }
             try {
-                textToSpeech?.setSpeechRate(rate.coerceIn(0.6f, 1.6f))
-                textToSpeech?.setPitch(pitch.coerceIn(0.7f, 1.4f))
+                val tts = textToSpeech ?: run {
+                    onSpeakDoneCallback = null
+                    onDone?.invoke()
+                    return@post
+                }
+                tts.setSpeechRate(rate.coerceIn(0.6f, 1.6f))
+                tts.setPitch(pitch.coerceIn(0.7f, 1.4f))
                 val utteranceId = UUID.randomUUID().toString()
                 _state.value = _state.value.copy(phase = VoicePhase.SPEAKING)
                 val maxLen = TextToSpeech.getMaxSpeechInputLength().coerceAtLeast(1000)
                 val truncated = if (clean.length > maxLen) clean.take(maxLen - 3) + "..." else clean
-                textToSpeech?.speak(truncated, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                var result = tts.speak(truncated, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                if (result == TextToSpeech.ERROR) {
+                    // Fallback to system default locale voice and retry once.
+                    tts.language = Locale.getDefault()
+                    result = tts.speak(truncated, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+                }
+                if (result == TextToSpeech.ERROR) {
+                    Log.w(TAG, "TTS speak returned ERROR after fallback")
+                    _state.value = _state.value.copy(
+                        phase = VoicePhase.IDLE,
+                        amplitude = 0f,
+                        errorMessage = "Couldn't play voice audio. Check your media volume or Text-to-Speech engine.",
+                    )
+                    onSpeakDoneCallback = null
+                    onDone?.invoke()
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "TTS speak failed", e)
                 _state.value = _state.value.copy(phase = VoicePhase.IDLE, amplitude = 0f)
                 onSpeakDoneCallback = null
+                onDone?.invoke()
             }
         }
     }
 
     private fun stopSpeakingInternal() {
+        pendingSpeakRequest = null
         try {
             textToSpeech?.stop()
         } catch (_: Exception) {
@@ -483,6 +555,7 @@ class VoiceController(private val context: Context) {
 
     fun stopAll() {
         mainHandler.post {
+            pendingSpeakRequest = null
             onSpeakDoneCallback = null
             stopSpeakingInternal()
             destroyRecognizer()
